@@ -209,10 +209,17 @@ KCLIB_REMOTE ?= https://gitlab.com/kaisarcode
 define fetch_kclib
 $(DEP_ROOT)/lib$(1).c/src/lib$(1).h:
 	@mkdir -p "$(DEP_ROOT)"
-	@if [ ! -d "$(DEP_ROOT)/lib$(1).c/.git" ]; then \
+	@if [ ! -f "$(DEP_ROOT)/lib$(1).c/src/lib$(1).h" ]; then \
+		rm -rf "$(DEP_ROOT)/.lib$(1).c.stage" || exit 1; \
 		git clone --quiet --depth 1 --branch "$(KCLIB_BRANCH)" \
-			"$(KCLIB_REMOTE)/lib$(1).c.git" "$(DEP_ROOT)/lib$(1).c" || \
-			{ echo "$(2): cannot fetch lib$(1).c" >&2; exit 1; }; \
+			"$(KCLIB_REMOTE)/lib$(1).c.git" "$(DEP_ROOT)/.lib$(1).c.stage" || \
+			{ echo "$(2): cannot fetch lib$(1).c" >&2; rm -rf "$(DEP_ROOT)/.lib$(1).c.stage"; exit 1; }; \
+		mkdir -p "$(DEP_ROOT)/lib$(1).c" || \
+			{ rm -rf "$(DEP_ROOT)/.lib$(1).c.stage"; exit 1; }; \
+		rm -rf "$(DEP_ROOT)/lib$(1).c/.git" || exit 1; \
+		cp -a "$(DEP_ROOT)/.lib$(1).c.stage/." "$(DEP_ROOT)/lib$(1).c/" || \
+			{ echo "$(2): cannot install lib$(1).c" >&2; rm -rf "$(DEP_ROOT)/.lib$(1).c.stage"; exit 1; }; \
+		rm -rf "$(DEP_ROOT)/.lib$(1).c.stage" || exit 1; \
 	fi
 	@test -f "$$@" || { echo "$(2): missing dependency header $$@" >&2; exit 1; }
 endef
