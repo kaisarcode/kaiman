@@ -19,9 +19,11 @@ Run `kcs` to validate the source and `make clean` when a full rebuild is require
 
 ## Dependencies
 
-Dependencies are vendored under `lib/kaisarcode`: libhttp.c, libnetl.c,
-libtls.c, libwvw.c, libtray.c and libmenu.c. The shared library and CLI load
-their dependencies from their own directory.
+Dependencies are cloned from their own repositories into `lib/kaisarcode`:
+libhttp.c, libnetl.c, libtls.c, libwvw.c, libtray.c and libmenu.c. `make`
+clones any missing library from `master`; the directory is ignored by Git and
+is not versioned. The shared library and CLI load their dependencies from
+their own directory.
 
 ## Output
 

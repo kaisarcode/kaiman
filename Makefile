@@ -67,7 +67,7 @@ GUI_TARGETS := linux/x86_64 windows/x86_64 macos/x86_64 macos/aarch64
 TARGET_GUI := $(if $(filter $(TARGET),$(GUI_TARGETS)),1,)
 
 .DEFAULT_GOAL := $(NATIVE_TARGET)
-.PHONY: all test wine clean dist build-target check-deps submodules deps $(SUPPORTED_TARGETS)
+.PHONY: all test wine clean dist build-target check-deps kclibs deps $(SUPPORTED_TARGETS)
 
 ifneq ($(filter dist,$(MAKECMDGOALS)),)
 DIST_TARGETS := $(filter $(SUPPORTED_TARGETS),$(MAKECMDGOALS))
@@ -203,12 +203,25 @@ DEP_HEADERS := $(foreach dep,$(DEP_NAMES),$(DEP_ROOT)/lib$(dep).c/src/lib$(dep).
 DEP_INCLUDES := $(foreach dep,$(DEP_NAMES),-I$(DEP_ROOT)/lib$(dep).c/src)
 DEP_LINKS = $(DEP_LIBS) $(TARGET_SYSTEM_LIBS)
 
-submodules:
-	@for path in $(DEP_PATHS); do \
-		test -f "$$path/Makefile" || { echo "kaiman: missing dependency $$path" >&2; exit 1; }; \
-	done
+KCLIB_BRANCH ?= master
+KCLIB_REMOTE ?= https://gitlab.com/kaisarcode
 
-deps: submodules
+define fetch_kclib
+$(DEP_ROOT)/lib$(1).c/src/lib$(1).h:
+	@mkdir -p "$(DEP_ROOT)"
+	@if [ ! -d "$(DEP_ROOT)/lib$(1).c/.git" ]; then \
+		git clone --quiet --depth 1 --branch "$(KCLIB_BRANCH)" \
+			"$(KCLIB_REMOTE)/lib$(1).c.git" "$(DEP_ROOT)/lib$(1).c" || \
+			{ echo "$(2): cannot fetch lib$(1).c" >&2; exit 1; }; \
+	fi
+	@test -f "$$@" || { echo "$(2): missing dependency header $$@" >&2; exit 1; }
+endef
+
+$(foreach dep,$(DEP_NAMES),$(eval $(call fetch_kclib,$(dep),kaiman)))
+
+kclibs: $(DEP_HEADERS)
+
+deps: kclibs
 	@mkdir -p "$(DEP_LIB_DIR)"
 	@log=$$(mktemp) || exit 1; \
 	for name in $(DEP_NAMES); do \
