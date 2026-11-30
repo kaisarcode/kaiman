@@ -19,12 +19,21 @@ Run `kcs` to validate the source and `make clean` when a full rebuild is require
 
 ## Dependencies
 
-Dependencies are cloned from their own repositories into `lib/kaisarcode`:
-libhttp.c, libnetl.c, libtls.c, libwvw.c, libtray.c and libmenu.c. `make`
-clones any missing library from `master`; the directory is ignored by Git and
-is not versioned. Installed copies retain the cloned Git metadata, refreshed
-on acquisition, so the exact `master` commit can be inspected. The shared
-library and CLI load their dependencies from their own directory.
+The manifest declares each Git dependency's repository URL, exact tag or
+full commit ID, and relative checkout path. Run `make deps` to synchronize
+the declared revisions and display their status. Normal builds synchronize
+dependencies automatically before compiling the selected target.
+
+The resolver requires Git and host CMake 3.19 or later for JSON parsing.
+Existing checkouts retain their Git metadata. A locally available revision
+does not require a network request. The resolver rejects local changes,
+mismatched repositories and existing directories without Git metadata.
+
+To change a dependency version, edit its `ref` in `manifest.json` and run
+`make` or `make deps`. Dependencies are not upgraded to newer tags
+automatically. The current dependency paths under `lib/kaisarcode` are
+ignored by Git. The shared library and CLI load their runtime dependencies
+from their own directory.
 
 ## Output
 

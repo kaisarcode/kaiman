@@ -1,5 +1,20 @@
 # Changelog
 
+## Version 0.2.0
+
+This release introduces manifest-driven dependency resolution using exact
+Git revisions, replacing branch-based dependency acquisition.
+
+- Declare each dependency's repository URL, exact tag or commit, and
+  project-relative checkout path in `manifest.json`.
+- Synchronize dependencies with `make deps`, automatically invoked by
+  builds. Explicit synchronization reports each dependency's status.
+- Preserve independent Git checkouts, reject local changes and mismatched
+  repositories, and reuse locally available revisions without fetching.
+- Resolve dependency paths from the manifest in Make and CMake while
+  retaining target-specific build and linking behavior.
+- Require host CMake 3.19 or later for native JSON parsing.
+
 ## Version 0.1.2
 
 This release makes dependency acquisition reproducible without versioning kclib
