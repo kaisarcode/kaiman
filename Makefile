@@ -216,20 +216,20 @@ deps-build: deps
 	@mkdir -p "$(DEP_LIB_DIR)"
 	@log=$$(mktemp) || exit 1; \
 	for spec in $(foreach dep,$(DEP_NAMES),$(dep):$(call dep_path,$(dep))); do \
-		name=${spec%%:*}; path=${spec#*:}; \
-		if ! $(MAKE) -s --no-print-directory -C "$path" "$(TARGET)" > "$$log" 2>&1; then \
+		name=$${spec%%:*}; path=$${spec#*:}; \
+		if ! $(MAKE) -s --no-print-directory -C "$$path" "$(TARGET)" > "$$log" 2>&1; then \
 			echo "kaiman: dependency lib$$name failed for $(TARGET)" >&2; \
 			cat "$$log" >&2; \
 			rm -f "$$log"; \
 			exit 1; \
 		fi; \
-		source="$path/bin/$(TARGET)/lib$$name.a"; \
+		source="$$path/bin/$(TARGET)/lib$$name.a"; \
 		target="$(DEP_LIB_DIR)/lib$$name.a"; \
 		test -f "$$source" || { echo "kaiman: missing dependency for $(TARGET): $$source" >&2; rm -f "$$log"; exit 1; }; \
 		if ! cmp -s "$$source" "$$target"; then \
 			cp "$$source" "$$target" || { rm -f "$$log"; exit 1; }; \
 		fi; \
-		shared="$path/bin/$(TARGET)/lib$$name.$(DEP_SHARED_EXT)"; \
+		shared="$$path/bin/$(TARGET)/lib$$name.$(DEP_SHARED_EXT)"; \
 		copied="$(DEP_LIB_DIR)/lib$$name.$(DEP_SHARED_EXT)"; \
 		test -f "$$shared" || { echo "kaiman: missing dependency for $(TARGET): $$shared" >&2; rm -f "$$log"; exit 1; }; \
 		if ! cmp -s "$$shared" "$$copied"; then \
@@ -238,7 +238,7 @@ deps-build: deps
 		mkdir -p "$(BIN_DIR)/$(TARGET)" || { rm -f "$$log"; exit 1; }; \
 		cp "$$shared" "$(BIN_DIR)/$(TARGET)/lib$$name.$(DEP_SHARED_EXT)" || { rm -f "$$log"; exit 1; }; \
 		if [ -n "$(DEP_IMPORT_EXT)" ]; then \
-			import="$path/bin/$(TARGET)/lib$$name$(DEP_IMPORT_EXT)"; \
+			import="$$path/bin/$(TARGET)/lib$$name$(DEP_IMPORT_EXT)"; \
 			import_copy="$(DEP_LIB_DIR)/lib$$name$(DEP_IMPORT_EXT)"; \
 			test -f "$$import" || { echo "kaiman: missing dependency for $(TARGET): $$import" >&2; rm -f "$$log"; exit 1; }; \
 			if ! cmp -s "$$import" "$$import_copy"; then \
