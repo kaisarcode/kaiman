@@ -7,12 +7,36 @@
   "website": "https://kaisarcode.com",
   "repository": "https://gitlab.com/kaisarcode/kaiman.c",
   "level": 1,
-  "dependencies": [
-    "libhttp",
-    "libnetl",
-    "libtls",
-    "libwvw",
-    "libtray",
-    "libmenu"
-  ]
+  "dependencies": {
+    "libhttp": {
+      "repository": "https://gitlab.com/kaisarcode/libhttp.c.git",
+      "ref": "v1.0.0",
+      "path": "lib/kaisarcode/libhttp.c"
+    },
+    "libnetl": {
+      "repository": "https://gitlab.com/kaisarcode/libnetl.c.git",
+      "ref": "v1.1.0",
+      "path": "lib/kaisarcode/libnetl.c"
+    },
+    "libtls": {
+      "repository": "https://gitlab.com/kaisarcode/libtls.c.git",
+      "ref": "v1.0.0",
+      "path": "lib/kaisarcode/libtls.c"
+    },
+    "libwvw": {
+      "repository": "https://gitlab.com/kaisarcode/libwvw.c.git",
+      "ref": "v1.0.1",
+      "path": "lib/kaisarcode/libwvw.c"
+    },
+    "libtray": {
+      "repository": "https://gitlab.com/kaisarcode/libtray.c.git",
+      "ref": "v1.0.0",
+      "path": "lib/kaisarcode/libtray.c"
+    },
+    "libmenu": {
+      "repository": "https://gitlab.com/kaisarcode/libmenu.c.git",
+      "ref": "v1.0.0",
+      "path": "lib/kaisarcode/libmenu.c"
+    }
+  }
 }

@@ -30,6 +30,8 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${KC_OUTPUT_DIR}")
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${KC_OUTPUT_DIR}")
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${KC_OUTPUT_DIR}")
 
+include("${CMAKE_CURRENT_SOURCE_DIR}/.build/dependencies.cmake")
+
 if(KC_GUI)
     file(MAKE_DIRECTORY "${KC_OUTPUT_DIR}/gui")
     foreach(asset index.html app.js styles.css logo-46.png logo-92.png
@@ -40,7 +42,7 @@ if(KC_GUI)
     endforeach()
     if(WIN32)
         set(KC_WEBVIEW2_LOADER
-            "${CMAKE_CURRENT_SOURCE_DIR}/lib/kaisarcode/libwvw.c/lib/webview2/WebView2Loader.dll")
+            "${CMAKE_CURRENT_SOURCE_DIR}/${DEP_PATH_libwvw}/lib/webview2/WebView2Loader.dll")
         configure_file("${KC_WEBVIEW2_LOADER}"
             "${KC_OUTPUT_DIR}/WebView2Loader.dll" COPYONLY)
     endif()
@@ -80,7 +82,7 @@ elseif(APPLE)
     set(KC_SHARED_SUFFIX ".dylib")
 endif()
 foreach(dependency IN LISTS KC_DEPENDENCIES)
-    set(root "${CMAKE_CURRENT_SOURCE_DIR}/lib/kaisarcode/lib${dependency}.c")
+    set(root "${CMAKE_CURRENT_SOURCE_DIR}/${DEP_PATH_lib${dependency}}")
     set(header "${root}/src/lib${dependency}.h")
     set(library "${CMAKE_CURRENT_SOURCE_DIR}/.build/deps/${KC_TARGET}/lib${dependency}.a")
     if(NOT EXISTS "${header}" OR NOT EXISTS "${library}")

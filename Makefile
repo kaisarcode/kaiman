@@ -67,7 +67,7 @@ GUI_TARGETS := linux/x86_64 windows/x86_64 macos/x86_64 macos/aarch64
 TARGET_GUI := $(if $(filter $(TARGET),$(GUI_TARGETS)),1,)
 
 .DEFAULT_GOAL := $(NATIVE_TARGET)
-.PHONY: all test wine clean dist build-target check-deps kclibs deps $(SUPPORTED_TARGETS)
+.PHONY: all test wine clean dist build-target check-deps deps-build deps $(SUPPORTED_TARGETS)
 
 ifneq ($(filter dist,$(MAKECMDGOALS)),)
 DIST_TARGETS := $(filter $(SUPPORTED_TARGETS),$(MAKECMDGOALS))
@@ -180,7 +180,13 @@ $(eval $(call android_target,armv7,armv7a-linux-androideabi))
 
 endif
 
-DEP_ROOT := lib/kaisarcode
+$(BUILD_DIR)/dependencies.mk: manifest.json deps.cmake
+	@cmake -DDEPS_METADATA=ON -P deps.cmake
+
+include $(BUILD_DIR)/dependencies.mk
+
+dep_path = $(DEP_PATH_lib$(1))
+
 DEP_NAMES := http netl tls
 ifneq ($(strip $(TARGET_GUI)),)
 DEP_NAMES += wvw tray
@@ -196,54 +202,34 @@ DEP_IMPORT_EXT := .dll.a
 else ifneq ($(filter macos/% ios/% iossim/%,$(TARGET)),)
 DEP_SHARED_EXT := dylib
 endif
-DEP_PATHS := $(foreach dep,$(DEP_NAMES),$(DEP_ROOT)/lib$(dep).c)
+DEP_PATHS := $(foreach dep,$(DEP_NAMES),$(call dep_path,$(dep)))
 DEP_LIB_DIR = $(BUILD_DIR)/deps/$(TARGET)
 DEP_LIBS = $(foreach dep,$(DEP_NAMES),$(DEP_LIB_DIR)/lib$(dep).a)
-DEP_HEADERS := $(foreach dep,$(DEP_NAMES),$(DEP_ROOT)/lib$(dep).c/src/lib$(dep).h)
-DEP_INCLUDES := $(foreach dep,$(DEP_NAMES),-I$(DEP_ROOT)/lib$(dep).c/src)
+DEP_HEADERS := $(foreach dep,$(DEP_NAMES),$(call dep_path,$(dep))/src/lib$(dep).h)
+DEP_INCLUDES := $(foreach dep,$(DEP_NAMES),-I$(call dep_path,$(dep))/src)
 DEP_LINKS = $(DEP_LIBS) $(TARGET_SYSTEM_LIBS)
 
-KCLIB_BRANCH ?= master
-KCLIB_REMOTE ?= https://gitlab.com/kaisarcode
+deps:
+	@cmake -P deps.cmake
 
-define fetch_kclib
-$(DEP_ROOT)/lib$(1).c/src/lib$(1).h:
-	@mkdir -p "$(DEP_ROOT)"
-	@if [ ! -f "$(DEP_ROOT)/lib$(1).c/src/lib$(1).h" ]; then \
-		rm -rf "$(DEP_ROOT)/.lib$(1).c.stage" || exit 1; \
-		git clone --quiet --depth 1 --branch "$(KCLIB_BRANCH)" \
-			"$(KCLIB_REMOTE)/lib$(1).c.git" "$(DEP_ROOT)/.lib$(1).c.stage" || \
-			{ echo "$(2): cannot fetch lib$(1).c" >&2; rm -rf "$(DEP_ROOT)/.lib$(1).c.stage"; exit 1; }; \
-		mkdir -p "$(DEP_ROOT)/lib$(1).c" || \
-			{ rm -rf "$(DEP_ROOT)/.lib$(1).c.stage"; exit 1; }; \
-		cp -a "$(DEP_ROOT)/.lib$(1).c.stage/." "$(DEP_ROOT)/lib$(1).c/" || \
-			{ echo "$(2): cannot install lib$(1).c" >&2; rm -rf "$(DEP_ROOT)/.lib$(1).c.stage"; exit 1; }; \
-		rm -rf "$(DEP_ROOT)/.lib$(1).c.stage" || exit 1; \
-	fi
-	@test -f "$$@" || { echo "$(2): missing dependency header $$@" >&2; exit 1; }
-endef
-
-$(foreach dep,$(DEP_NAMES),$(eval $(call fetch_kclib,$(dep),kaiman)))
-
-kclibs: $(DEP_HEADERS)
-
-deps: kclibs
+deps-build: deps
 	@mkdir -p "$(DEP_LIB_DIR)"
 	@log=$$(mktemp) || exit 1; \
-	for name in $(DEP_NAMES); do \
-		if ! $(MAKE) -s --no-print-directory -C "$(DEP_ROOT)/lib$$name.c" "$(TARGET)" > "$$log" 2>&1; then \
+	for spec in $(foreach dep,$(DEP_NAMES),$(dep):$(call dep_path,$(dep))); do \
+		name=${spec%%:*}; path=${spec#*:}; \
+		if ! $(MAKE) -s --no-print-directory -C "$path" "$(TARGET)" > "$$log" 2>&1; then \
 			echo "kaiman: dependency lib$$name failed for $(TARGET)" >&2; \
 			cat "$$log" >&2; \
 			rm -f "$$log"; \
 			exit 1; \
 		fi; \
-		source="$(DEP_ROOT)/lib$$name.c/bin/$(TARGET)/lib$$name.a"; \
+		source="$path/bin/$(TARGET)/lib$$name.a"; \
 		target="$(DEP_LIB_DIR)/lib$$name.a"; \
 		test -f "$$source" || { echo "kaiman: missing dependency for $(TARGET): $$source" >&2; rm -f "$$log"; exit 1; }; \
 		if ! cmp -s "$$source" "$$target"; then \
 			cp "$$source" "$$target" || { rm -f "$$log"; exit 1; }; \
 		fi; \
-		shared="$(DEP_ROOT)/lib$$name.c/bin/$(TARGET)/lib$$name.$(DEP_SHARED_EXT)"; \
+		shared="$path/bin/$(TARGET)/lib$$name.$(DEP_SHARED_EXT)"; \
 		copied="$(DEP_LIB_DIR)/lib$$name.$(DEP_SHARED_EXT)"; \
 		test -f "$$shared" || { echo "kaiman: missing dependency for $(TARGET): $$shared" >&2; rm -f "$$log"; exit 1; }; \
 		if ! cmp -s "$$shared" "$$copied"; then \
@@ -252,7 +238,7 @@ deps: kclibs
 		mkdir -p "$(BIN_DIR)/$(TARGET)" || { rm -f "$$log"; exit 1; }; \
 		cp "$$shared" "$(BIN_DIR)/$(TARGET)/lib$$name.$(DEP_SHARED_EXT)" || { rm -f "$$log"; exit 1; }; \
 		if [ -n "$(DEP_IMPORT_EXT)" ]; then \
-			import="$(DEP_ROOT)/lib$$name.c/bin/$(TARGET)/lib$$name$(DEP_IMPORT_EXT)"; \
+			import="$path/bin/$(TARGET)/lib$$name$(DEP_IMPORT_EXT)"; \
 			import_copy="$(DEP_LIB_DIR)/lib$$name$(DEP_IMPORT_EXT)"; \
 			test -f "$$import" || { echo "kaiman: missing dependency for $(TARGET): $$import" >&2; rm -f "$$log"; exit 1; }; \
 			if ! cmp -s "$$import" "$$import_copy"; then \
@@ -268,7 +254,7 @@ OUT_CLI = $(OUT_DIR)/kaiman$(TARGET_CLI_EXT)
 OUT_OBJECT = $(BUILD_DIR)/$(TARGET)/libkaiman.o
 BUILD_TARGET_DIR = $(BUILD_DIR)/$(TARGET)$(if $(TARGET_AR),-$(notdir $(TARGET_AR)),)
 
-check-deps: deps
+check-deps: deps-build
 	@command -v "$(TARGET_CC)" >/dev/null 2>&1 || { echo "kaiman: missing target compiler $(TARGET_CC)" >&2; exit 1; }
 	@if [ -n "$(TARGET_AR)" ]; then \
 		command -v "$(TARGET_AR)" >/dev/null 2>&1 || \
