@@ -210,7 +210,7 @@ DEP_INCLUDES := $(foreach dep,$(DEP_NAMES),-I$(call dep_path,$(dep))/src)
 DEP_LINKS = $(DEP_LIBS) $(TARGET_SYSTEM_LIBS)
 
 deps:
-	@cmake -P deps.cmake
+	@cmake $(if $(filter deps,$(MAKECMDGOALS)),-DDEPS_VERBOSE=ON) -P deps.cmake
 
 deps-build: deps
 	@mkdir -p "$(DEP_LIB_DIR)"
