@@ -2,9 +2,14 @@
 
 ## Version 0.1.2
 
-- Fetch missing kclib sources on demand from their GitLab master branches.
-- Install staged source copies into the project-local dependency directories.
-- Remove Git metadata from staged sources before copying them into the project.
+This release makes dependency acquisition reproducible without versioning kclib
+sources: each required library is fetched from its own GitLab `master` branch,
+staged outside the install directory, and installed with fresh Git metadata.
+
+- Fetch missing kclib sources on demand from their GitLab `master` branches.
+- Install staged source copies into the project-local dependency directories,
+  preserving existing generated state and the dependency Git repository.
+- Install each dependency from a fresh `master` clone with its Git metadata.
 
 ## Version 0.1.1
 

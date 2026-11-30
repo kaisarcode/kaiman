@@ -216,8 +216,6 @@ $(DEP_ROOT)/lib$(1).c/src/lib$(1).h:
 			{ echo "$(2): cannot fetch lib$(1).c" >&2; rm -rf "$(DEP_ROOT)/.lib$(1).c.stage"; exit 1; }; \
 		mkdir -p "$(DEP_ROOT)/lib$(1).c" || \
 			{ rm -rf "$(DEP_ROOT)/.lib$(1).c.stage"; exit 1; }; \
-		rm -rf "$(DEP_ROOT)/.lib$(1).c.stage/.git" || exit 1; \
-		rm -rf "$(DEP_ROOT)/lib$(1).c/.git" || exit 1; \
 		cp -a "$(DEP_ROOT)/.lib$(1).c.stage/." "$(DEP_ROOT)/lib$(1).c/" || \
 			{ echo "$(2): cannot install lib$(1).c" >&2; rm -rf "$(DEP_ROOT)/.lib$(1).c.stage"; exit 1; }; \
 		rm -rf "$(DEP_ROOT)/.lib$(1).c.stage" || exit 1; \
