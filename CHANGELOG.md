@@ -1,5 +1,11 @@
 # Changelog
 
+## Version 0.1.2
+
+- Fetch missing kclib sources on demand from their GitLab master branches.
+- Install staged source copies into the project-local dependency directories.
+- Remove Git metadata from staged sources before copying them into the project.
+
 ## Version 0.1.1
 
 This release makes gateway configuration explicit and inspectable: new services
