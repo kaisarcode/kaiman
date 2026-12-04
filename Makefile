@@ -11,6 +11,8 @@ DIST_DIR := dist
 WINE ?= wine
 WINE_X86_64_CC ?= x86_64-w64-mingw32-gcc
 WINE_X86_64_CXX ?= x86_64-w64-mingw32-g++
+VALGRIND ?= valgrind
+VALGRIND_FLAGS ?= --tool=memcheck --leak-check=full --show-leak-kinds=all --track-origins=yes --error-exitcode=99
 KC_VERSION := $(shell sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' manifest.json)
 ifeq ($(strip $(KC_VERSION)),)
 $(error Missing version in manifest.json)
@@ -67,7 +69,7 @@ GUI_TARGETS := linux/x86_64 windows/x86_64 macos/x86_64 macos/aarch64
 TARGET_GUI := $(if $(filter $(TARGET),$(GUI_TARGETS)),1,)
 
 .DEFAULT_GOAL := $(NATIVE_TARGET)
-.PHONY: all test wine clean dist build-target check-deps deps-build deps $(SUPPORTED_TARGETS)
+.PHONY: all test wine valgrind clean dist build-target check-deps deps-build deps $(SUPPORTED_TARGETS)
 
 ifneq ($(filter dist,$(MAKECMDGOALS)),)
 DIST_TARGETS := $(filter $(SUPPORTED_TARGETS),$(MAKECMDGOALS))
@@ -382,6 +384,24 @@ test:
 		done; \
 		(cd "$(BUILD_DIR)/test-wine" && \
 			EGL_LOG_LEVEL=fatal WINEDEBUG=-all "$(WINE)" kaiman-test.exe config.ini); \
+	elif [ -n "$(filter valgrind,$(MAKECMDGOALS))" ]; then \
+		if ! command -v "$(VALGRIND)" >/dev/null 2>&1; then \
+			echo "Missing Valgrind runtime: $(VALGRIND)" >&2; exit 1; \
+		fi; \
+		if [ ! -f "$(CURDIR)/$(NATIVE_SHARED)" ] || \
+			[ ! -f "$(CURDIR)/$(BIN_DIR)/$(NATIVE_TARGET)/kaiman$(TARGET_CLI_EXT)" ]; then \
+			echo "Missing native library or CLI: run make first" >&2; \
+			exit 1; \
+		fi; \
+		$(MAKE) -s --no-print-directory "$(BUILD_DIR)/test/kaiman-test" || exit 1; \
+		cp "$(BIN_DIR)/$(NATIVE_TARGET)/kaiman$(TARGET_CLI_EXT)" \
+			"$(BUILD_DIR)/test/" || exit 1; \
+		(cd "$(BUILD_DIR)/test" && \
+			LD_LIBRARY_PATH="$(CURDIR)/$(BIN_DIR)/$(NATIVE_TARGET):$$LD_LIBRARY_PATH" \
+			DYLD_LIBRARY_PATH="$(CURDIR)/$(BIN_DIR)/$(NATIVE_TARGET):$$DYLD_LIBRARY_PATH" \
+			$(VALGRIND) $(VALGRIND_FLAGS) --log-file=valgrind.log ./kaiman-test config.ini; \
+			status=$$?; \
+			if [ "$$status" -ne 0 ]; then cat valgrind.log >&2; exit "$$status"; fi); \
 	else \
 		if [ ! -f "$(CURDIR)/$(NATIVE_SHARED)" ] || \
 			[ ! -f "$(CURDIR)/$(BIN_DIR)/$(NATIVE_TARGET)/kaiman$(TARGET_CLI_EXT)" ]; then \
@@ -400,6 +420,13 @@ test:
 wine:
 	@if [ -z "$(filter test,$(MAKECMDGOALS))" ]; then \
 		echo "Use 'make test wine' to run tests through Wine." >&2; \
+		exit 1; \
+	fi
+	@:
+
+valgrind:
+	@if [ -z "$(filter test,$(MAKECMDGOALS))" ]; then \
+		echo "Use 'make test valgrind' to run tests through Valgrind." >&2; \
 		exit 1; \
 	fi
 	@:

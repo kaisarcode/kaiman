@@ -1,5 +1,16 @@
 # Changelog
 
+## Version 0.2.1
+
+This release adds a Valgrind test target for the native build.
+
+- Add `make test valgrind` to run the native test suite under Valgrind
+  with configurable `VALGRIND` and `VALGRIND_FLAGS`.
+- Capture Valgrind output in `.build/test/valgrind.log` and report it only
+  when the Valgrind run fails, keeping successful test output clean.
+- Document the Valgrind test command and runtime dependency in the build
+  guide.
+
 ## Version 0.2.0
 
 This release introduces manifest-driven dependency resolution using exact

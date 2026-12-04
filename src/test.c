@@ -1368,8 +1368,8 @@ static int test_cli_check(char *const arguments[], int expected,
  * @return 0 on success, 1 on failure.
  */
 static int cli_commands(void) {
-    const char *config_home = "kaiman-test-config";
-    const char *state_home = "kaiman-test-state";
+    const char *config_home = ".build/test/kaiman-test-config";
+    const char *state_home = ".build/test/kaiman-test-state";
     char config_path[512];
     char pid_path[512];
     kc_kaiman_t *kaiman = NULL;
@@ -1378,10 +1378,12 @@ static int cli_commands(void) {
     int index;
     int result = 1;
 
-    if (!test_directory(config_home) ||
-        !test_directory("kaiman-test-config/kaiman") ||
+    if (!test_directory(".build") ||
+        !test_directory(".build/test") ||
+        !test_directory(config_home) ||
+        !test_directory(".build/test/kaiman-test-config/kaiman") ||
         !test_directory(state_home) ||
-        !test_directory("kaiman-test-state/kaiman")) {
+        !test_directory(".build/test/kaiman-test-state/kaiman")) {
         fprintf(stderr, "CLI test directories failed\n");
         return 1;
     }
@@ -1581,7 +1583,8 @@ static int cli_commands(void) {
     {
         char *arguments[] = { TEST_CLI, "conf", NULL };
         if (!test_cli_check(arguments, 0,
-            "path: kaiman-test-config/kaiman/services.ini", "env:")) {
+            "path: .build/test/kaiman-test-config/kaiman/services.ini",
+            "env:")) {
             fprintf(stderr, "CLI conf failed\n");
             goto done;
         }

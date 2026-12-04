@@ -14,8 +14,17 @@ make windows/x86_64
 make test wine
 ```
 
+For Valgrind memory checks on the native build:
+
+```sh
+make
+make test valgrind
+```
+
 Tests use the existing build artifacts without rebuilding them.
-Run `kcs` to validate the source and `make clean` when a full rebuild is required.
+`make test wine` requires Wine and a Windows cross-compiler. `make test valgrind`
+requires Valgrind. Run `kcs` to validate the source and `make clean` when a full
+rebuild is required.
 
 ## Dependencies
 
