@@ -8,6 +8,8 @@
  */
 
 #include "libkaiman.h"
+#include "deploy.h"
+#include "util.h"
 
 #ifdef KC_KAIMAN_GUI
 #include "gui.h"
@@ -39,12 +41,14 @@ static void usage(void) {
     printf("  start                           Start the gateway process\n");
     printf("  stop                            Stop the gateway process\n");
     printf("  status                          Show gateway process status\n");
+    printf("  install [DIRECTORY]             Install Kaiman without opening a window\n");
+    printf("  uninstall [DIRECTORY]           Remove a recorded installation\n");
 #ifdef KC_KAIMAN_GUI
     printf("  gui                             Open the graphical manager\n");
 #endif
 #ifdef KC_KAIMAN_UPDATE
-    printf("  install                         Open desktop installation\n");
-    printf("  uninstall                       Open desktop uninstallation\n");
+    printf("  gui install                     Open the desktop installer\n");
+    printf("  gui uninstall                   Open the desktop uninstaller\n");
 #endif
     printf("\nOptions:\n");
     printf("  -h, --help                      Show this help\n");
@@ -443,6 +447,95 @@ done:
 }
 
 /**
+ * Install the running executable in a per-user bin or selected directory.
+ * @param path Destination directory, or NULL to use the per-user default.
+ * @return 0 on success, otherwise 1.
+ */
+static int install_command(const char *path) {
+    const char *name = kc_deploy_executable_name();
+    char *directory = path != NULL ? kc_util_strdup(path) : kc_deploy_terminal_directory();
+    char *source = kc_util_executable_path();
+    char *destination = directory != NULL ? kc_deploy_join(directory, name) : NULL;
+    int result = 1;
+
+    if (source == NULL || destination == NULL ||
+        !kc_deploy_directory(directory)) goto done;
+#if defined(_WIN32) && defined(KC_KAIMAN_UPDATE)
+    {
+        const char *name = "WebView2Loader.dll";
+        char *base = kc_util_strdup(source);
+        char *end = base != NULL ? strrchr(base, '\\') : NULL;
+        char *slash = base != NULL ? strrchr(base, '/') : NULL;
+        char *loader;
+        int copied;
+
+        if (slash != NULL && (end == NULL || slash > end)) end = slash;
+        if (end == NULL) {
+            free(base);
+            goto done;
+        }
+        *end = '\0';
+        loader = kc_deploy_join(base, name);
+        copied = kc_deploy_copy(loader, directory, name);
+        free(base);
+        free(loader);
+        if (!copied) goto done;
+    }
+#endif
+    if (!kc_deploy_copy(source, directory, name)) goto done;
+    if (!kc_deploy_terminal_record(directory)) {
+        fprintf(stderr, "kaiman: copied the executable, but could not save its receipt\n");
+        goto done;
+    }
+    printf("%s\n", destination);
+    fprintf(stderr, "Kaiman installed at %s.\n", destination);
+    result = 0;
+
+done:
+    if (result != 0) {
+        fprintf(stderr, "kaiman: unable to install in %s\n",
+            directory != NULL ? directory : "the default directory");
+    }
+    free(source);
+    free(directory);
+    free(destination);
+    return result;
+}
+
+/**
+ * Remove the command-line copy from the standard or selected directory.
+ * @param path Destination directory, or NULL to use the per-user default.
+ * @return 0 on success, otherwise 1.
+ */
+static int uninstall_command(const char *path) {
+    char *directory = path != NULL ? kc_util_strdup(path) : kc_deploy_terminal_directory();
+    const char *error = NULL;
+    int desktop = 0;
+    int terminal = directory != NULL ? kc_deploy_terminal_status(directory) : -1;
+
+#ifdef KC_KAIMAN_UPDATE
+    if (terminal != 1) {
+        error = kc_kaiman_remove_desktop(path, &desktop);
+    }
+#endif
+    if (!desktop && error == NULL) {
+        if (directory == NULL) {
+            error = "Unable to resolve the default directory.";
+        } else if (terminal == 0) {
+            printf("No Kaiman installation found at %s.\n", directory);
+        } else {
+            error = kc_deploy_terminal_remove(directory);
+            if (error == NULL) {
+                printf("Kaiman uninstalled from %s.\n", directory);
+            }
+        }
+    }
+    if (error != NULL) fprintf(stderr, "kaiman: %s\n", error);
+    free(directory);
+    return error == NULL ? 0 : 1;
+}
+
+/**
  * Run the command line frontend.
  * @param argc Argument count.
  * @param argv Argument values.
@@ -464,6 +557,21 @@ int main(int argc, char **argv) {
     if (strcmp(argv[1], "-v") == 0 || strcmp(argv[1], "--version") == 0) {
         printf("%s\n", kc_kaiman_version());
         return 0;
+    }
+    if (strcmp(argv[1], "install") == 0 || strcmp(argv[1], "uninstall") == 0) {
+        int uninstall = strcmp(argv[1], "uninstall") == 0;
+
+        if (argc == 2) return uninstall ? uninstall_command(NULL) : install_command(NULL);
+        if (argc == 3 && (strcmp(argv[2], "-h") == 0 ||
+            strcmp(argv[2], "--help") == 0)) {
+            printf("Usage:\n  kaiman %s [DIRECTORY]\n", argv[1]);
+            return 0;
+        }
+        if (argc == 3 && argv[2][0] != '-' && argv[2][0] != '\0') {
+            return uninstall ? uninstall_command(argv[2]) : install_command(argv[2]);
+        }
+        usage();
+        return 1;
     }
     if (strcmp(argv[1], "--internal-serve") == 0) {
         return serve_command();
@@ -517,14 +625,16 @@ int main(int argc, char **argv) {
     if (argc == 2 && strcmp(argv[1], "--internal-apply-update") == 0) {
         return kc_kaiman_install_run(0, 1);
     }
-    if (argc == 2 && strcmp(argv[1], "install") == 0) {
-        return kc_kaiman_install_run(0, 0);
-    }
-    if (argc == 2 && strcmp(argv[1], "uninstall") == 0) {
-        return kc_kaiman_install_run(1, 0);
-    }
 #endif
     if (strcmp(argv[1], "gui") == 0) {
+#ifdef KC_KAIMAN_UPDATE
+        if (argc == 3 && strcmp(argv[2], "install") == 0) {
+            return kc_kaiman_install_run(0, 0);
+        }
+        if (argc == 3 && strcmp(argv[2], "uninstall") == 0) {
+            return kc_kaiman_install_run(1, 0);
+        }
+#endif
         if (argc != 2) {
             usage();
             return 1;

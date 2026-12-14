@@ -20,6 +20,12 @@ kaiman start
 kaiman status
 kaiman stop
 kaiman gui
+kaiman install
+kaiman install "$HOME/bin"
+kaiman uninstall
+kaiman uninstall "$HOME/bin"
+kaiman gui install
+kaiman gui uninstall
 ```
 
 `add` and `edit` accept the service keys `display-name`, `adapter`, `url`,
@@ -103,10 +109,32 @@ gateway is stopped. Edits invalidate the previous result. Automatic checks
 cap the configured upstream timeout at ten seconds per operation and do not
 send inference requests or modify credentials.
 
+## Command-line installation
+
+Run `kaiman install [DIRECTORY]` to install the executable without opening
+a window. The default is `~/.local/bin` on Unix and
+`%LOCALAPPDATA%\Programs\kaiman` on Windows. A supplied directory is created
+if needed. The command prints the installed executable path to standard output
+and a confirmation to standard error. It does not change PATH, register a menu
+entry, or modify configuration. Windows
+desktop builds also copy the bundled WebView2 loader. Run `kaiman gui` from
+the installed location to open the graphical manager on supported builds.
+
+Run `kaiman uninstall [DIRECTORY]` to remove a recorded installation without
+changing configuration. It confirms removal or reports that no installation
+was found. With no directory, it removes the default terminal
+installation if present, or the registered desktop installation otherwise.
+With a directory, it removes only the recorded installation at that path.
+The terminal installer keeps a private receipt so manually copied or replaced
+executables are not removed. On Windows, run it from the package after
+closing the installed copy. Shared terminal runtime files are retained.
+
 ## Desktop installation
 
-Run `kaiman install` from a Linux or Windows desktop build to register the
-application in the desktop menu. The default installation directory is
+Run `kaiman gui install` from a Linux or Windows desktop build to register the
+application in the desktop menu. From the extracted package directory,
+`./install` on Linux or `install.exe` on Windows opens the same installer.
+The default installation directory is
 `~/.local/opt/kaisarcode/kaiman` on Linux and
 `%LOCALAPPDATA%\kaisarcode\kaiman` on Windows. On Linux, the category defaults
 to Programming (`Development`). On Windows, the editable Start Menu folder
@@ -124,6 +152,9 @@ pre-releases. A download icon appears beside the installed version when a newer
 release is available for the current platform. Open the update dialog and
 confirm the update to download and verify the release.
 
+If an older updater expects a separate installer, extract the new desktop
+package and run `kaiman gui install` to update the registered installation.
+
 The update uses the registered installation directory and preserves the menu
 entry, configuration, credentials and session state. It stops the application
 and gateway before replacing runtime files, retains a temporary backup for
@@ -137,8 +168,13 @@ the backup remains in the private state directory.
 
 ## Desktop uninstallation
 
-Run `kaiman uninstall` from the installed directory or a desktop build. The registered installation path is read from `install.path`.
-Uninstallation is unavailable when no installation is registered.
+Run `kaiman gui uninstall` from the installed directory or a desktop build.
+From either directory, `./uninstall` on Linux or `uninstall.exe` on Windows
+opens the same uninstaller when the launcher is present. The registered
+installation path is read from `install.path`.
+If no desktop installation is registered, the dialog offers to remove a
+matching copy in the default terminal installation directory. Custom terminal
+directories are removed with `kaiman uninstall DIRECTORY`.
 The uninstaller stops the GUI and gateway, removes the menu entry, and
 removes the installed runtime files. The directory is removed if empty.
 Configuration, credentials and local session references are retained by

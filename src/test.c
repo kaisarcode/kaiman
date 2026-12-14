@@ -1437,8 +1437,28 @@ static int cli_commands(void) {
     }
     {
         char *arguments[] = { TEST_CLI, "--help", NULL };
+#if defined(__x86_64__) && (defined(__linux__) || defined(_WIN32))
+        if (!test_cli_check(arguments, 0, "  gui install ", NULL) ||
+            !test_cli_check(arguments, 0, "  gui uninstall ", NULL)) {
+#else
         if (!test_cli_check(arguments, 0, "gui", NULL)) {
+#endif
             fprintf(stderr, "CLI gui help failed\n");
+            goto done;
+        }
+    }
+    {
+        char *install[] = { TEST_CLI, "install", "one", "two", NULL };
+        char *help[] = { TEST_CLI, "install", "--help", NULL };
+        char *uninstall[] = { TEST_CLI, "uninstall", "one", "two", NULL };
+        char *uninstall_help[] = { TEST_CLI, "uninstall", "--help", NULL };
+        char *extra[] = { TEST_CLI, "gui", "install", "extra", NULL };
+        if (!test_cli_check(install, 1, "Usage:", NULL) ||
+            !test_cli_check(help, 0, "kaiman install [DIRECTORY]", NULL) ||
+            !test_cli_check(uninstall, 1, "Usage:", NULL) ||
+            !test_cli_check(uninstall_help, 0, "kaiman uninstall [DIRECTORY]", NULL) ||
+            !test_cli_check(extra, 1, "Usage:", NULL)) {
+            fprintf(stderr, "CLI installer argument check failed\n");
             goto done;
         }
     }

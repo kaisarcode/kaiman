@@ -1,5 +1,19 @@
 # Changelog
 
+## Version 0.4.0
+
+Install and remove Kaiman from a terminal or from the desktop.
+
+- Use `kaiman install [DIRECTORY]` and `kaiman uninstall [DIRECTORY]` for
+  scripted deployment. Report the destination or removal result in the CLI.
+- Track terminal installations without placing extra files beside the binary,
+  and leave unregistered or replaced executables alone.
+- Remove a registered desktop installation from the CLI without purging its
+  settings. The graphical uninstaller also recognizes the default terminal
+  installation and displays a neutral notice when nothing is installed.
+- Open desktop dialogs with `kaiman gui install` and `kaiman gui uninstall`.
+  The Linux and Windows desktop packages include optional launchers for both.
+
 ## Version 0.3.0
 
 Kaiman now combines the command line, desktop manager, installer, and

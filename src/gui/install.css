@@ -105,6 +105,10 @@ body.installer {
     overflow-wrap: anywhere;
 }
 
+#install-result[data-kind="info"] {
+    color: var(--secondary);
+}
+
 #install-result[data-kind="success"] {
     color: var(--success);
 }

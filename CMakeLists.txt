@@ -133,8 +133,10 @@ elseif(NOT WIN32)
 endif()
 target_link_libraries(kaiman_shared PRIVATE ${KC_SDK_LIBS} ${KC_SYSTEM_LINKS})
 
-add_executable(kaiman_cli src/kaiman.c ${KC_GUI_SOURCES})
-set_target_properties(kaiman_cli PROPERTIES OUTPUT_NAME "kaiman")
+add_executable(kaiman_cli src/kaiman.c src/deploy.c ${KC_GUI_SOURCES})
+set_target_properties(kaiman_cli PROPERTIES OUTPUT_NAME "kaiman"
+    MACOSX_BUNDLE_SHORT_VERSION_STRING "${KC_VERSION}"
+    MACOSX_BUNDLE_BUNDLE_VERSION "${KC_VERSION}")
 target_compile_options(kaiman_cli PRIVATE -O2 -Wall -Wextra -Werror)
 target_compile_definitions(kaiman_cli PRIVATE
     "KC_KAIMAN_VERSION=\"${KC_VERSION}\"")
@@ -157,4 +159,21 @@ endif()
 if(KC_INSTALLER)
     target_sources(kaiman_cli PRIVATE src/install.c src/update.c)
     target_compile_definitions(kaiman_cli PRIVATE KC_KAIMAN_UPDATE=1)
+    foreach(command IN ITEMS install uninstall)
+        add_executable(kaiman_${command}_launcher src/launcher.c)
+        set_target_properties(kaiman_${command}_launcher PROPERTIES
+            OUTPUT_NAME "${command}")
+        target_compile_options(kaiman_${command}_launcher PRIVATE
+            -O2 -Wall -Wextra -Werror)
+        if(WIN32)
+            set_target_properties(kaiman_${command}_launcher PROPERTIES
+                WIN32_EXECUTABLE TRUE)
+            target_compile_definitions(kaiman_${command}_launcher PRIVATE
+                "KC_KAIMAN_LAUNCH_WIDE_COMMAND=L\"${command}\"")
+            target_link_libraries(kaiman_${command}_launcher PRIVATE user32)
+        else()
+            target_compile_definitions(kaiman_${command}_launcher PRIVATE
+                "_POSIX_C_SOURCE=200809L" "KC_KAIMAN_LAUNCH_COMMAND=\"${command}\"")
+        endif()
+    endforeach()
 endif()

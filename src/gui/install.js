@@ -23,12 +23,12 @@ var purge = document.getElementById("purge");
 /**
  * Show an installation result.
  * @param message Message to display.
- * @param success Whether the operation succeeded.
+ * @param success True for success, false for error, or null for information.
  * @return void
  */
 function showResult(message, success) {
     result.textContent = message;
-    result.dataset.kind = success ? "success" : "error";
+    result.dataset.kind = success === null ? "info" : success ? "success" : "error";
     result.hidden = !message;
 }
 
@@ -132,7 +132,8 @@ async function run() {
         }
         var mode = await window.NativeBridge.mode();
 
-        uninstall = mode === "uninstall";
+        uninstall = mode === "uninstall" || mode === "terminal-uninstall" ||
+            mode === "not-installed";
         update = mode === "update";
         if (await window.NativeBridge.platform() === "windows") {
             category.hidden = true;
@@ -148,7 +149,7 @@ async function run() {
         if (uninstall) {
             document.title = "kaiman uninstaller";
             document.getElementById("category-field").hidden = true;
-            document.getElementById("purge-option").hidden = false;
+            document.getElementById("purge-option").hidden = mode !== "uninstall";
             browse.hidden = true;
             directory.readOnly = true;
             button.classList.remove("button-primary");
@@ -180,7 +181,7 @@ async function run() {
             button.textContent = "Close";
             button.classList.remove("button-danger");
             button.classList.remove("button-primary");
-            showResult(message, false);
+            showResult(message, mode === "not-installed" ? null : false);
         }
         button.disabled = false;
         browse.disabled = uninstall || update || blocked;

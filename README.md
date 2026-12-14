@@ -9,9 +9,16 @@ gateway.
 
 ## Quick start
 
-Run `kaiman gui` to configure your AI services and start the gateway. On Linux
-or Windows desktop builds, use `kaiman install` to add a menu entry, and
-`kaiman uninstall` to remove it.
+- **Library:** Link `libkaiman` to embed the gateway and service configuration in a C application.
+- **CLI:** Install or remove a per-user copy with `kaiman install` or
+    `kaiman uninstall`. Use `kaiman add`, `kaiman start`, and `kaiman status`
+    from a script or terminal.
+- **Desktop:** Run `kaiman gui` to configure services and control the gateway
+    in a standalone window.
+
+On Linux and Windows desktop builds, use `kaiman gui install` to add a menu
+entry and `kaiman gui uninstall` to remove it. The package also provides
+`install` and `uninstall` launchers (`.exe` on Windows).
 
 ## Documentation
 
@@ -44,6 +51,8 @@ the declared path before installing; the resolver never deletes it.
 
 ## License
 
-[![LGPLv3](https://www.gnu.org/graphics/lgplv3-147x51.png)](https://www.gnu.org/licenses/lgpl-3.0.html)
+[![LGPLv3](https://www.gnu.org/graphics/lgplv3-147x51.png)][lgpl]
 
 This project is distributed under the **GNU Lesser General Public License version 3 (LGPLv3)**.
+
+[lgpl]: https://www.gnu.org/licenses/lgpl-3.0.html

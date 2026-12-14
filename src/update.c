@@ -622,7 +622,9 @@ static int update_extract(const char *archive, const char *stage) {
         } else {
             result = update_extract_file(file, path, size);
 #ifndef _WIN32
-            if (result && strcmp(name, "kaiman/" UPDATE_EXE) == 0) {
+            if (result && (strcmp(name, "kaiman/" UPDATE_EXE) == 0 ||
+                strcmp(name, "kaiman/install") == 0 ||
+                strcmp(name, "kaiman/uninstall") == 0)) {
                 result = chmod(path, 0755) == 0;
             }
 #endif

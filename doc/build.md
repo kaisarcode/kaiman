@@ -71,8 +71,11 @@ package selected builds, or use `all` to package every already built target.
 Missing builds are skipped with `all`. Explicit targets must already be built.
 
 Each archive contains a top-level `kaiman/` directory with the executable,
-or the `kaiman.app` bundle on iOS and iOS Simulator. Installation and removal are subcommands of the same executable. The Windows
-desktop package also contains the WebView2 loader.
+or the `kaiman.app` bundle on iOS and iOS Simulator. The installer and
+uninstaller run inside Kaiman. The Linux and Windows x86_64 desktop packages
+include `install` and `uninstall` launchers (`.exe` on Windows) that delegate to the
+sibling executable. The Windows desktop package also contains the WebView2
+loader. Targets without a graphical installer do not ship launchers.
 The standalone C libraries and KCLib archives are not shipped in these packages.
 For example, `make dist linux/x86_64` creates
 `dist/kaiman-linux-x86_64.zip`.

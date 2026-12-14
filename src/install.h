@@ -17,4 +17,12 @@
  */
 int kc_kaiman_install_run(int uninstall, int staged);
 
+/**
+ * Remove a registered desktop installation without a graphical dialog.
+ * @param path Optional directory to match against the registration.
+ * @param found Receives whether the desktop flow handled the request.
+ * @return An error message, or NULL on success or no match.
+ */
+const char *kc_kaiman_remove_desktop(const char *path, int *found);
+
 #endif

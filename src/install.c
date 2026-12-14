@@ -13,6 +13,7 @@
 
 #include "assets.h"
 #include "install.h"
+#include "deploy.h"
 #include "libkaiman.h"
 #include "libmenu.h"
 #include "libwvw.h"
@@ -67,6 +68,8 @@ typedef struct {
     atomic_int remove_runtime;
     atomic_int apply_update;
     int uninstall;
+    int terminal;
+    int not_installed;
     int update;
 } kc_install_t;
 
@@ -74,6 +77,15 @@ static const char *const install_files[] = {
     INSTALL_EXE
 #ifdef _WIN32
     , "WebView2Loader.dll"
+#endif
+};
+
+static const char *const install_optional[] = {
+#ifdef _WIN32
+    "install.exe", "uninstall.exe", "libgcc_s_seh-1.dll",
+    "libstdc++-6.dll", "libwinpthread-1.dll"
+#else
+    "install", "uninstall"
 #endif
 };
 
@@ -91,20 +103,6 @@ static const char *const legacy_libraries[] = {
     "gui/logo-128.png", "gui/logo.ico", "gui/tray-stopped.png",
     "gui/tray-stopped.ico"
 };
-
-/**
- * Join a directory and relative path.
- * @param directory Base directory.
- * @param name Relative path.
- * @return Owned path, or NULL on failure.
- */
-static char *install_join(const char *directory, const char *name) {
-    size_t length = strlen(directory) + strlen(name) + 2U;
-    char *path = (char *)malloc(length);
-
-    if (path != NULL) (void)snprintf(path, length, "%s/%s", directory, name);
-    return path;
-}
 
 /**
  * Resolve the directory containing the installer.
@@ -140,56 +138,13 @@ static char *install_default(void) {
     const char *home = getenv("LOCALAPPDATA");
 
     return home != NULL && *home != '\0' ?
-        install_join(home, "kaisarcode/kaiman") : NULL;
+        kc_deploy_join(home, "kaisarcode/kaiman") : NULL;
 #else
     const char *home = getenv("HOME");
 
     return home != NULL && *home != '\0' ?
-        install_join(home, ".local/opt/kaisarcode/kaiman") : NULL;
+        kc_deploy_join(home, ".local/opt/kaisarcode/kaiman") : NULL;
 #endif
-}
-
-/**
- * Create one directory or accept an existing directory.
- * @param path Directory path.
- * @return 1 on success, otherwise 0.
- */
-static int install_mkdir(const char *path) {
-    struct stat info;
-
-    if (stat(path, &info) == 0) return S_ISDIR(info.st_mode);
-#ifdef _WIN32
-    return _mkdir(path) == 0;
-#else
-    return mkdir(path, 0755) == 0;
-#endif
-}
-
-/**
- * Create an absolute directory and its parents.
- * @param path Absolute directory path.
- * @return 1 on success, otherwise 0.
- */
-static int install_parents(const char *path) {
-    char *copy = kc_util_strdup(path);
-    char *cursor;
-    int result = 1;
-
-    if (copy == NULL) return 0;
-    for (cursor = copy + 1; *cursor != '\0'; cursor++) {
-#ifdef _WIN32
-        if (*cursor == '\\') *cursor = '/';
-        if (*cursor == '/' && cursor == copy + 2 && copy[1] == ':') continue;
-#endif
-        if (*cursor != '/') continue;
-        *cursor = '\0';
-        if (*copy != '\0' && !install_mkdir(copy)) result = 0;
-        *cursor = '/';
-        if (!result) break;
-    }
-    if (result) result = install_mkdir(copy);
-    free(copy);
-    return result;
 }
 
 /**
@@ -223,7 +178,7 @@ static char *install_registry_path(void) {
         return NULL;
     }
     *end = '\0';
-    result = install_join(path, "install.path");
+    result = kc_deploy_join(path, "install.path");
     free(path);
     return result;
 }
@@ -253,74 +208,6 @@ static int install_registry_read(const char *registry, char **out) {
 }
 
 /**
- * Copy one runtime file without truncating the source.
- * @param from Source file path.
- * @param directory Destination directory.
- * @param name Relative runtime filename.
- * @return 1 on success, otherwise 0.
- */
-static int install_copy_file(const char *from, const char *directory,
-    const char *name) {
-    char *to = install_join(directory, name);
-    struct stat src;
-    int result = 0;
-#ifndef _WIN32
-    struct stat dst;
-#endif
-
-    if (from == NULL || to == NULL || stat(from, &src) != 0 ||
-        !S_ISREG(src.st_mode)) goto done;
-#ifdef _WIN32
-    {
-        char a[32768];
-        char b[32768];
-        DWORD na = GetFullPathNameA(from, sizeof(a), a, NULL);
-        DWORD nb = GetFullPathNameA(to, sizeof(b), b, NULL);
-
-        if (na == 0 || nb == 0 || na >= sizeof(a) || nb >= sizeof(b)) {
-            goto done;
-        }
-        if (_stricmp(a, b) == 0) result = 1;
-        else result = CopyFileA(from, to, FALSE) != 0;
-    }
-#else
-    if (stat(to, &dst) == 0 && src.st_dev == dst.st_dev &&
-        src.st_ino == dst.st_ino) {
-        result = 1;
-    } else {
-        char *temp = install_join(directory, ".kaiman-copy-XXXXXX");
-        int fd = temp != NULL ? mkstemp(temp) : -1;
-        FILE *in = fopen(from, "rb");
-        FILE *out = fd >= 0 ? fdopen(fd, "wb") : NULL;
-        char buffer[32768];
-        size_t count;
-
-        if (out == NULL && fd >= 0) close(fd);
-        if (in != NULL && out != NULL) {
-            result = 1;
-            while ((count = fread(buffer, 1U, sizeof(buffer), in)) != 0U) {
-                if (fwrite(buffer, 1U, count, out) != count) {
-                    result = 0;
-                    break;
-                }
-            }
-            if (ferror(in) || fflush(out) != 0 ||
-                fchmod(fd, src.st_mode & 0777) != 0) result = 0;
-        }
-        if (in != NULL) fclose(in);
-        if (out != NULL && fclose(out) != 0) result = 0;
-        if (result && rename(temp, to) != 0) result = 0;
-        if (temp != NULL) remove(temp);
-        free(temp);
-    }
-#endif
-
-done:
-    free(to);
-    return result;
-}
-
-/**
  * Copy a named runtime file between directories.
  * @param source Source directory.
  * @param directory Destination directory.
@@ -329,8 +216,8 @@ done:
  */
 static int install_copy(const char *source, const char *directory,
     const char *name) {
-    char *from = install_join(source, name);
-    int result = install_copy_file(from, directory, name);
+    char *from = kc_deploy_join(source, name);
+    int result = kc_deploy_copy(from, directory, name);
 
     free(from);
     return result;
@@ -447,8 +334,8 @@ static const char *install_copy_runtime(kc_install_t *state, const char *directo
     if (!install_category_valid(category)) {
         return "Enter a valid menu category.";
     }
-    assets = install_join(directory, "gui");
-    if (assets == NULL || !install_parents(assets)) {
+    assets = kc_deploy_join(directory, "gui");
+    if (assets == NULL || !kc_deploy_directory(assets)) {
         free(assets);
         return "Unable to create the installation directory.";
     }
@@ -461,39 +348,32 @@ static const char *install_copy_runtime(kc_install_t *state, const char *directo
         if (strcmp(name, INSTALL_EXE) == 0) {
             char *running = kc_util_executable_path();
 
-            copied = install_copy_file(running, directory, name);
+            copied = kc_deploy_copy(running, directory, name);
             free(running);
         } else {
             copied = install_copy(state->source, directory, name);
         }
         if (!copied) return name;
     }
-#ifdef _WIN32
-    {
-        static const char *const optional[] = {"libgcc_s_seh-1.dll",
-            "libstdc++-6.dll", "libwinpthread-1.dll"};
+    for (index = 0U; index < sizeof(install_optional) / sizeof(install_optional[0]);
+        index++) {
+        char *path = kc_deploy_join(state->source, install_optional[index]);
+        struct stat info;
+        int exists = path != NULL && stat(path, &info) == 0;
 
-        for (index = 0U; index < sizeof(optional) / sizeof(optional[0]);
-            index++) {
-            char *path = install_join(state->source, optional[index]);
-            struct stat info;
-            int exists = path != NULL && stat(path, &info) == 0;
-
-            free(path);
-            if (exists && !install_copy(state->source, directory,
-                optional[index])) return optional[index];
-        }
+        free(path);
+        if (exists && !install_copy(state->source, directory,
+            install_optional[index])) return install_optional[index];
     }
-#endif
     {
         char *asset = kc_assets_path(state->assets, INSTALL_ICON_ASSET);
-        int copied = install_copy_file(asset, directory, INSTALL_ICON);
+        int copied = kc_deploy_copy(asset, directory, INSTALL_ICON);
 
         free(asset);
         if (!copied) return "Unable to copy the application menu icon.";
     }
-    executable = install_join(directory, INSTALL_EXE);
-    icon = install_join(directory, INSTALL_ICON);
+    executable = kc_deploy_join(directory, INSTALL_EXE);
+    icon = kc_deploy_join(directory, INSTALL_ICON);
     command = executable != NULL ? install_command(executable) : NULL;
     if (executable == NULL || icon == NULL || command == NULL) {
         error = "Unable to construct the menu entry.";
@@ -514,7 +394,7 @@ static const char *install_copy_runtime(kc_install_t *state, const char *directo
     free(icon);
     free(command);
     if (error == NULL) {
-        char *marker = install_join(directory, "kaiman.install");
+        char *marker = kc_deploy_join(directory, "kaiman.install");
 
         if (marker == NULL || !kc_util_write_private(marker, "kaiman\n", 7U)) {
             error = "Unable to record installation.";
@@ -585,7 +465,7 @@ static char *uninstall_parent(char *path) {
  * @return 1 for a registered installation, otherwise 0.
  */
 static int uninstall_registered(const char *directory) {
-    char *path = install_join(directory, "kaiman.install");
+    char *path = kc_deploy_join(directory, "kaiman.install");
     size_t size = 0U;
     char *data = path != NULL ? kc_util_read_file(path, &size) : NULL;
     int valid = data != NULL && size == 7U &&
@@ -604,7 +484,7 @@ static int uninstall_registered(const char *directory) {
  */
 static unsigned long long uninstall_pid(const char *directory,
     const char *name) {
-    char *path = install_join(directory, name);
+    char *path = kc_deploy_join(directory, name);
     size_t size = 0U;
     char *data = path != NULL ? kc_util_read_file(path, &size) : NULL;
     unsigned long long pid = 0ULL;
@@ -648,7 +528,7 @@ static const char *uninstall_stop(void) {
     if (directory == NULL) return "Unable to resolve private state.";
     pid = uninstall_pid(directory, "kaiman-gui.pid");
     if (kc_util_pid_alive(pid)) {
-        request = install_join(directory, "kaiman-gui.quit");
+        request = kc_deploy_join(directory, "kaiman-gui.quit");
         if (request == NULL || !kc_util_write_private(request, "", 0U)) {
             free(request);
             free(directory);
@@ -679,7 +559,7 @@ static const char *uninstall_stop(void) {
  * @return 1 on success, otherwise 0.
  */
 static int uninstall_file(const char *directory, const char *name) {
-    char *path = install_join(directory, name);
+    char *path = kc_deploy_join(directory, name);
     int ok = path != NULL && (remove(path) == 0 || errno == ENOENT);
 
     free(path);
@@ -705,13 +585,13 @@ static void uninstall_empty(const char *path) {
  * @return 1 on success, otherwise 0.
  */
 static int uninstall_sessions(const char *directory) {
-    char *path = install_join(directory, "sessions");
+    char *path = kc_deploy_join(directory, "sessions");
     int ok = 1;
 
     if (path == NULL) return 0;
 #ifdef _WIN32
     {
-        char *pattern = install_join(path, "*.session");
+        char *pattern = kc_deploy_join(path, "*.session");
         WIN32_FIND_DATAA entry;
         HANDLE search;
 
@@ -818,8 +698,15 @@ done:
 static const char *uninstall_prepare(kc_install_t *state, int purge) {
     const char *error;
     char *registered = NULL;
-    int status = install_registry_read(state->registry, &registered);
+    int status;
 
+    if (state->terminal) {
+        if (kc_deploy_terminal_status(state->directory) != 1) {
+            return "The terminal installation is missing or has changed.";
+        }
+        return kc_deploy_terminal_remove(state->directory);
+    }
+    status = install_registry_read(state->registry, &registered);
     if (status != 1) {
         return status == 0 ? "Kaiman is not installed." :
             "Unable to read the installation registry.";
@@ -884,8 +771,6 @@ static int uninstall_delete_command(kc_buffer_t *command, const char *name) {
  * @return 1 when cleanup was launched, otherwise 0.
  */
 static int uninstall_windows(const char *directory, const char *registry) {
-    static const char *const optional[] = {"libgcc_s_seh-1.dll",
-        "libstdc++-6.dll", "libwinpthread-1.dll"};
     char system[MAX_PATH];
     char *shell = NULL;
     char *line = NULL;
@@ -899,7 +784,7 @@ static int uninstall_windows(const char *directory, const char *registry) {
     if (GetSystemDirectoryA(system, sizeof(system)) == 0 ||
         !SetEnvironmentVariableA("KC_KAIMAN_REMOVE", directory) ||
         !SetEnvironmentVariableA("KC_KAIMAN_REGISTRY", registry)) return 0;
-    shell = install_join(system, "cmd.exe");
+    shell = kc_deploy_join(system, "cmd.exe");
     if (shell == NULL) goto done;
     status = kc_buffer_open(&command);
     if (status == KC_KAIMAN_OK) {
@@ -920,8 +805,8 @@ static int uninstall_windows(const char *directory, const char *registry) {
         status = uninstall_delete_command(command, legacy_libraries[index]);
     }
     for (index = 0U; status == KC_KAIMAN_OK &&
-        index < sizeof(optional) / sizeof(optional[0]); index++) {
-        status = uninstall_delete_command(command, optional[index]);
+        index < sizeof(install_optional) / sizeof(install_optional[0]); index++) {
+        status = uninstall_delete_command(command, install_optional[index]);
     }
     if (status == KC_KAIMAN_OK) {
         status = kc_buffer_text(command,
@@ -971,18 +856,71 @@ static int uninstall_runtime(const char *directory, const char *registry) {
         index++) {
         if (!uninstall_file(directory, install_files[index])) ok = 0;
     }
+    for (index = 0U; index < sizeof(install_optional) / sizeof(install_optional[0]);
+        index++) {
+        if (!uninstall_file(directory, install_optional[index])) ok = 0;
+    }
     for (index = 0U; index < sizeof(legacy_libraries) /
         sizeof(legacy_libraries[0]); index++) {
         if (!uninstall_file(directory, legacy_libraries[index])) ok = 0;
     }
     if (!ok || !uninstall_file(directory, INSTALL_ICON) ||
         !uninstall_file(directory, "kaiman.install")) return 0;
-    assets = install_join(directory, "gui");
+    assets = kc_deploy_join(directory, "gui");
     if (assets != NULL) uninstall_empty(assets);
     free(assets);
     uninstall_empty(directory);
     return remove(registry) == 0 || errno == ENOENT;
 #endif
+}
+
+/**
+ * Remove a registered desktop installation without a graphical dialog.
+ * @param path Optional directory to match against the registration.
+ * @param found Receives whether the desktop flow handled the request.
+ * @return An error message, or NULL on success or no match.
+ */
+const char *kc_kaiman_remove_desktop(const char *path, int *found) {
+    kc_install_t state = {0};
+    const char *error = NULL;
+    int status;
+
+    *found = 0;
+    state.registry = install_registry_path();
+    status = install_registry_read(state.registry, &state.directory);
+    if (status < 0) {
+        error = "Unable to read the desktop installation registry.";
+        goto done;
+    }
+    if (status == 0) goto done;
+    if (path != NULL) {
+        char *selected = kc_deploy_canonical(path);
+        char *registered = kc_deploy_canonical(state.directory);
+        int matches = selected != NULL && registered != NULL &&
+            strcmp(selected, registered) == 0;
+
+        free(selected);
+        free(registered);
+        if (!matches) goto done;
+    }
+    *found = 1;
+    error = uninstall_prepare(&state, 0);
+    if (error == NULL) {
+        if (!uninstall_runtime(state.directory, state.registry)) {
+            error = "Unable to remove installed files.";
+        } else {
+#ifdef _WIN32
+            printf("Kaiman removal scheduled for %s.\n", state.directory);
+#else
+            printf("Kaiman uninstalled from %s.\n", state.directory);
+#endif
+        }
+    }
+
+done:
+    free(state.registry);
+    free(state.directory);
+    return error;
 }
 
 /**
@@ -1069,8 +1007,9 @@ static int install_bridge(kc_wvw_t *wvw, const char *method,
     int result;
 
     if (strcmp(method, "mode") == 0) {
-        message = state->uninstall ? "uninstall" :
-            state->update ? "update" : "install";
+        message = state->not_installed ? "not-installed" :
+            state->terminal ? "terminal-uninstall" :
+            state->uninstall ? "uninstall" : state->update ? "update" : "install";
     } else if (strcmp(method, "installedVersion") == 0) {
         message = state->installed_version;
     } else if (strcmp(method, "version") == 0) {
@@ -1165,7 +1104,7 @@ static char *install_version(const char *executable) {
  * @return 1 when present, otherwise 0.
  */
 static int install_exists(const char *directory, const char *name) {
-    char *path = install_join(directory, name);
+    char *path = kc_deploy_join(directory, name);
     struct stat info;
     int result = path != NULL && stat(path, &info) == 0 &&
         S_ISREG(info.st_mode);
@@ -1182,31 +1121,23 @@ static int install_exists(const char *directory, const char *name) {
  */
 static int install_replace(kc_install_t *state, const char *backup) {
     const size_t required = sizeof(install_files) / sizeof(install_files[0]);
-#ifdef _WIN32
-    static const char *const optional[] = {"libgcc_s_seh-1.dll",
-        "libstdc++-6.dll", "libwinpthread-1.dll"};
-#endif
-    const char *names[sizeof(install_files) / sizeof(install_files[0])
-#ifdef _WIN32
-        + sizeof(optional) / sizeof(optional[0])
-#endif
-    ];
+    const char *names[sizeof(install_files) / sizeof(install_files[0]) +
+        sizeof(install_optional) / sizeof(install_optional[0])];
     unsigned char present[sizeof(names) / sizeof(names[0])] = {0};
     size_t count = required;
     size_t index;
     int result = 0;
 
-    if (!install_parents(backup)) goto done;
+    if (!kc_deploy_directory(backup)) goto done;
     for (index = 0U; index < required; index++) {
         names[index] = install_files[index];
     }
-#ifdef _WIN32
-    for (index = 0U; index < sizeof(optional) / sizeof(optional[0]); index++) {
-        if (install_exists(state->source, optional[index])) {
-            names[count++] = optional[index];
+    for (index = 0U; index < sizeof(install_optional) / sizeof(install_optional[0]);
+        index++) {
+        if (install_exists(state->source, install_optional[index])) {
+            names[count++] = install_optional[index];
         }
     }
-#endif
     for (index = 0U; index < count; index++) {
         const char *name = names[index];
 
@@ -1272,7 +1203,7 @@ static int install_update(kc_install_t *state, int staged) {
     char *result_path = kc_update_path(stage, "result");
     char *pid_path = kc_update_path(stage, "pid");
     char *backup = kc_update_path(stage, "backup");
-    char *executable = install_join(state->directory, INSTALL_EXE);
+    char *executable = kc_deploy_join(state->directory, INSTALL_EXE);
     char *expected = NULL;
     char *version = NULL;
     char pid[32];
@@ -1412,9 +1343,16 @@ int kc_kaiman_install_run(int uninstall, int staged) {
         if (registered < 0) {
             state.blocked = "Unable to read the installation registry.";
         } else if (state.uninstall && registered == 0) {
-            state.blocked = "Kaiman is not installed.";
+            state.directory = kc_deploy_terminal_directory();
+            if (state.directory != NULL &&
+                kc_deploy_terminal_status(state.directory) == 1) {
+                state.terminal = 1;
+            } else {
+                state.not_installed = 1;
+                state.blocked = "Kaiman is not installed.";
+            }
         } else if (!state.uninstall && registered == 1) {
-            char *path = install_join(state.directory, INSTALL_EXE);
+            char *path = kc_deploy_join(state.directory, INSTALL_EXE);
             char *version = path != NULL && uninstall_registered(
                 state.directory) ? install_version(path) : NULL;
 
