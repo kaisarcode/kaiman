@@ -18,7 +18,7 @@ gateway.
 
 On Linux and Windows desktop builds, use `kaiman gui install` to add a menu
 entry and `kaiman gui uninstall` to remove it. The package also provides
-`install` and `uninstall` launchers (`.exe` on Windows).
+`installer` and `uninstaller` launchers (`.exe` on Windows).
 
 ## Documentation
 

@@ -133,7 +133,7 @@ closing the installed copy. Shared terminal runtime files are retained.
 
 Run `kaiman gui install` from a Linux or Windows desktop build to register the
 application in the desktop menu. From the extracted package directory,
-`./install` on Linux or `install.exe` on Windows opens the same installer.
+`./installer` on Linux or `installer.exe` on Windows opens the same installer.
 The default installation directory is
 `~/.local/opt/kaisarcode/kaiman` on Linux and
 `%LOCALAPPDATA%\kaisarcode\kaiman` on Windows. On Linux, the category defaults
@@ -169,7 +169,7 @@ the backup remains in the private state directory.
 ## Desktop uninstallation
 
 Run `kaiman gui uninstall` from the installed directory or a desktop build.
-From either directory, `./uninstall` on Linux or `uninstall.exe` on Windows
+From either directory, `./uninstaller` on Linux or `uninstaller.exe` on Windows
 opens the same uninstaller when the launcher is present. The registered
 installation path is read from `install.path`.
 If no desktop installation is registered, the dialog offers to remove a

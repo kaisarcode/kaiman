@@ -73,7 +73,7 @@ Missing builds are skipped with `all`. Explicit targets must already be built.
 Each archive contains a top-level `kaiman/` directory with the executable,
 or the `kaiman.app` bundle on iOS and iOS Simulator. The installer and
 uninstaller run inside Kaiman. The Linux and Windows x86_64 desktop packages
-include `install` and `uninstall` launchers (`.exe` on Windows) that delegate to the
+include `installer` and `uninstaller` launchers (`.exe` on Windows) that delegate to the
 sibling executable. The Windows desktop package also contains the WebView2
 loader. Targets without a graphical installer do not ship launchers.
 The standalone C libraries and KCLib archives are not shipped in these packages.

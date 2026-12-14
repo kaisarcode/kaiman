@@ -112,10 +112,10 @@ dist:
 		esac; \
 		cp -a "$$out/$$exe" "$$temp/kaiman/" || exit 1; \
 		case "$$target" in \
-		    linux/x86_64) cp -p "$$out/install" "$$out/uninstall" \
+		    linux/x86_64) cp -p "$$out/installer" "$$out/uninstaller" \
 		        "$$temp/kaiman/" || exit 1 ;; \
-		    windows/x86_64) cp "$$out/WebView2Loader.dll" "$$out/install.exe" \
-		        "$$out/uninstall.exe" "$$temp/kaiman/" || exit 1 ;; \
+		    windows/x86_64) cp "$$out/WebView2Loader.dll" "$$out/installer.exe" \
+		        "$$out/uninstaller.exe" "$$temp/kaiman/" || exit 1 ;; \
 		esac; \
 		(cd "$$temp" && zip -0qr "$$name" kaiman) || exit 1; \
 		rm -rf "$$temp/kaiman" || exit 1; \

@@ -12,7 +12,8 @@ Install and remove Kaiman from a terminal or from the desktop.
   settings. The graphical uninstaller also recognizes the default terminal
   installation and displays a neutral notice when nothing is installed.
 - Open desktop dialogs with `kaiman gui install` and `kaiman gui uninstall`.
-  The Linux and Windows desktop packages include optional launchers for both.
+  Linux includes `installer` and `uninstaller`; Windows includes the
+  corresponding `.exe` launchers.
 
 ## Version 0.3.0
 

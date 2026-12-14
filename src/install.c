@@ -82,10 +82,10 @@ static const char *const install_files[] = {
 
 static const char *const install_optional[] = {
 #ifdef _WIN32
-    "install.exe", "uninstall.exe", "libgcc_s_seh-1.dll",
+    "installer.exe", "uninstaller.exe", "libgcc_s_seh-1.dll",
     "libstdc++-6.dll", "libwinpthread-1.dll"
 #else
-    "install", "uninstall"
+    "installer", "uninstaller"
 #endif
 };
 
@@ -93,11 +93,6 @@ static const char *const legacy_libraries[] = {
     "libkaiman" INSTALL_EXT, "libhttp" INSTALL_EXT, "libnetl" INSTALL_EXT,
     "libtls" INSTALL_EXT, "libwvw" INSTALL_EXT, "libtray" INSTALL_EXT,
     "libmenu" INSTALL_EXT,
-#ifdef _WIN32
-    "uninstaller.exe",
-#else
-    "uninstaller",
-#endif
     "gui/index.html", "gui/app.js", "gui/styles.css", "gui/install.html",
     "gui/install.js", "gui/install.css", "gui/logo-46.png", "gui/logo-92.png",
     "gui/logo-128.png", "gui/logo.ico", "gui/tray-stopped.png",

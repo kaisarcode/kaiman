@@ -162,7 +162,7 @@ if(KC_INSTALLER)
     foreach(command IN ITEMS install uninstall)
         add_executable(kaiman_${command}_launcher src/launcher.c)
         set_target_properties(kaiman_${command}_launcher PROPERTIES
-            OUTPUT_NAME "${command}")
+            OUTPUT_NAME "${command}er")
         target_compile_options(kaiman_${command}_launcher PRIVATE
             -O2 -Wall -Wextra -Werror)
         if(WIN32)
