@@ -12,6 +12,9 @@
 #ifdef KC_KAIMAN_GUI
 #include "gui.h"
 #endif
+#ifdef KC_KAIMAN_UPDATE
+#include "install.h"
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -38,6 +41,10 @@ static void usage(void) {
     printf("  status                          Show gateway process status\n");
 #ifdef KC_KAIMAN_GUI
     printf("  gui                             Open the graphical manager\n");
+#endif
+#ifdef KC_KAIMAN_UPDATE
+    printf("  install                         Open desktop installation\n");
+    printf("  uninstall                       Open desktop uninstallation\n");
 #endif
     printf("\nOptions:\n");
     printf("  -h, --help                      Show this help\n");
@@ -506,6 +513,17 @@ int main(int argc, char **argv) {
         kc_kaiman_free(description);
         return 0;
     }
+#ifdef KC_KAIMAN_UPDATE
+    if (argc == 2 && strcmp(argv[1], "--internal-apply-update") == 0) {
+        return kc_kaiman_install_run(0, 1);
+    }
+    if (argc == 2 && strcmp(argv[1], "install") == 0) {
+        return kc_kaiman_install_run(0, 0);
+    }
+    if (argc == 2 && strcmp(argv[1], "uninstall") == 0) {
+        return kc_kaiman_install_run(1, 0);
+    }
+#endif
     if (strcmp(argv[1], "gui") == 0) {
         if (argc != 2) {
             usage();

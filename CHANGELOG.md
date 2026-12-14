@@ -1,5 +1,19 @@
 # Changelog
 
+## Version 0.3.0
+
+Kaiman now combines the command line, desktop manager, installer, and
+uninstaller in one executable.
+
+- Link the KCLib dependencies into Kaiman and embed the desktop assets.
+- Use `kaiman gui`, `kaiman install`, and `kaiman uninstall`. The desktop
+  package no longer includes separate installer or uninstaller executables.
+- Use `kaiman install` from the new package to update installations whose old
+  updater still expects a separate installer. The new updater stages and runs
+  Kaiman itself and preserves configuration and the desktop menu entry.
+- Keep shared SDK artifacts separate from the application archives, and
+  include the iOS and iOS Simulator app bundles in `make dist all`.
+
 ## Version 0.2.1
 
 This release adds a Valgrind test target for the native build.

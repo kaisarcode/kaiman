@@ -71,10 +71,13 @@ TARGET_GUI := $(if $(filter $(TARGET),$(GUI_TARGETS)),1,)
 .DEFAULT_GOAL := $(NATIVE_TARGET)
 .PHONY: all test wine valgrind clean dist build-target check-deps deps-build deps $(SUPPORTED_TARGETS)
 
+dist_executable = $(strip $(if $(filter windows/%,$(1)),kaiman.exe,\
+    $(if $(filter ios/% iossim/%,$(1)),kaiman.app/kaiman,kaiman)))
+
 ifneq ($(filter dist,$(MAKECMDGOALS)),)
 DIST_TARGETS := $(filter $(SUPPORTED_TARGETS),$(MAKECMDGOALS))
 ifneq ($(filter all,$(MAKECMDGOALS)),)
-DIST_TARGETS := $(foreach target,$(SUPPORTED_TARGETS),$(if $(wildcard $(BIN_DIR)/$(target)/kaiman$(if $(filter windows/%,$(target)),.exe)),$(target)))
+DIST_TARGETS := $(foreach target,$(SUPPORTED_TARGETS),$(if $(wildcard $(BIN_DIR)/$(target)/$(call dist_executable,$(target))),$(target)))
 else ifeq ($(strip $(DIST_TARGETS)),)
 DIST_TARGETS := $(NATIVE_TARGET)
 endif
@@ -88,7 +91,10 @@ dist:
 	@command -v zip >/dev/null 2>&1 || { echo "Missing zip" >&2; exit 1; }
 	@for target in $(DIST_TARGETS); do \
 		executable=kaiman; \
-		case "$$target" in windows/*) executable=kaiman.exe ;; esac; \
+		case "$$target" in \
+		    windows/*) executable=kaiman.exe ;; \
+		    ios/*|iossim/*) executable=kaiman.app/kaiman ;; \
+		esac; \
 		test -f "$(BIN_DIR)/$$target/$$executable" || \
 			{ echo "Missing build for $$target; run make $$target first" >&2; exit 1; }; \
 	done
@@ -98,7 +104,16 @@ dist:
 	for target in $(DIST_TARGETS); do \
 		name="kaiman-$$(printf '%s' "$$target" | tr / -).zip"; \
 		mkdir "$$temp/kaiman" || exit 1; \
-		cp -a "$(BIN_DIR)/$$target/." "$$temp/kaiman/" || exit 1; \
+		out="$(BIN_DIR)/$$target"; \
+		case "$$target" in \
+		    windows/*) exe=kaiman.exe ;; \
+		    ios/*|iossim/*) exe=kaiman.app ;; \
+		    *) exe=kaiman ;; \
+		esac; \
+		cp -a "$$out/$$exe" "$$temp/kaiman/" || exit 1; \
+		if [ "$$target" = windows/x86_64 ]; then \
+			cp "$$out/WebView2Loader.dll" "$$temp/kaiman/" || exit 1; \
+		fi; \
 		(cd "$$temp" && zip -0qr "$$name" kaiman) || exit 1; \
 		rm -rf "$$temp/kaiman" || exit 1; \
 		mv -f "$$temp/$$name" "$(DIST_DIR)/$$name" || exit 1; \
@@ -196,14 +211,6 @@ ifneq ($(filter linux/% windows/%,$(TARGET)),)
 DEP_NAMES += menu
 endif
 endif
-DEP_SHARED_EXT := so
-DEP_IMPORT_EXT :=
-ifeq ($(findstring windows/,$(TARGET)),windows/)
-DEP_SHARED_EXT := dll
-DEP_IMPORT_EXT := .dll.a
-else ifneq ($(filter macos/% ios/% iossim/%,$(TARGET)),)
-DEP_SHARED_EXT := dylib
-endif
 DEP_PATHS := $(foreach dep,$(DEP_NAMES),$(call dep_path,$(dep)))
 DEP_LIB_DIR = $(BUILD_DIR)/deps/$(TARGET)
 DEP_LIBS = $(foreach dep,$(DEP_NAMES),$(DEP_LIB_DIR)/lib$(dep).a)
@@ -230,22 +237,6 @@ deps-build: deps
 		test -f "$$source" || { echo "kaiman: missing dependency for $(TARGET): $$source" >&2; rm -f "$$log"; exit 1; }; \
 		if ! cmp -s "$$source" "$$target"; then \
 			cp "$$source" "$$target" || { rm -f "$$log"; exit 1; }; \
-		fi; \
-		shared="$$path/bin/$(TARGET)/lib$$name.$(DEP_SHARED_EXT)"; \
-		copied="$(DEP_LIB_DIR)/lib$$name.$(DEP_SHARED_EXT)"; \
-		test -f "$$shared" || { echo "kaiman: missing dependency for $(TARGET): $$shared" >&2; rm -f "$$log"; exit 1; }; \
-		if ! cmp -s "$$shared" "$$copied"; then \
-			cp "$$shared" "$$copied" || { rm -f "$$log"; exit 1; }; \
-		fi; \
-		mkdir -p "$(BIN_DIR)/$(TARGET)" || { rm -f "$$log"; exit 1; }; \
-		cp "$$shared" "$(BIN_DIR)/$(TARGET)/lib$$name.$(DEP_SHARED_EXT)" || { rm -f "$$log"; exit 1; }; \
-		if [ -n "$(DEP_IMPORT_EXT)" ]; then \
-			import="$$path/bin/$(TARGET)/lib$$name$(DEP_IMPORT_EXT)"; \
-			import_copy="$(DEP_LIB_DIR)/lib$$name$(DEP_IMPORT_EXT)"; \
-			test -f "$$import" || { echo "kaiman: missing dependency for $(TARGET): $$import" >&2; rm -f "$$log"; exit 1; }; \
-			if ! cmp -s "$$import" "$$import_copy"; then \
-				cp "$$import" "$$import_copy" || { rm -f "$$log"; exit 1; }; \
-			fi; \
 		fi; \
 	done; \
 	rm -f "$$log"
@@ -329,20 +320,28 @@ build-target: check-deps
 	build_status=$$?; \
 	if [ "$$build_status" -ne 0 ]; then cat "$$build_log" >&2; fi; \
 	rm -f "$$build_log"; \
-	if [ "$$build_status" -eq 0 ] && [ "$$system" = Linux ] && \
-		[ -n "$(TARGET_GUI)" ]; then \
-		chmod +x "$(OUT_DIR)/installer" "$(OUT_DIR)/uninstaller" || exit 1; \
-	fi; \
 	exit "$$build_status"
 	@echo "OK kaiman $(TARGET)"
 
-NATIVE_SHARED := $(BIN_DIR)/$(NATIVE_TARGET)/libkaiman.$(NATIVE_EXT)
+NATIVE_STATIC := $(BIN_DIR)/$(NATIVE_TARGET)/libkaiman.a
+CORE_ARCHIVES = $(foreach name,http netl tls,$(BUILD_DIR)/deps/$(1)/lib$(name).a)
+NATIVE_TEST_LIBS := -pthread -ldl -lm
+ifeq ($(NATIVE_PLATFORM),macos)
+NATIVE_TEST_LIBS := $(DARWIN_SYSTEM_LIBS)
+endif
+ifeq ($(NATIVE_PLATFORM),windows)
+NATIVE_TEST_LIBS := -lws2_32 -lcrypt32 -lbcrypt -ladvapi32 -lm
+endif
+ifneq ($(filter $(NATIVE_ARCH),armv7 armv7hf mips mipsel mips64el),)
+NATIVE_TEST_LIBS += -latomic
+endif
 
-$(BUILD_DIR)/test/kaiman-test: src/test.c src/libkaiman.h $(NATIVE_SHARED)
+$(BUILD_DIR)/test/kaiman-test: src/test.c src/libkaiman.h $(NATIVE_STATIC) \
+    $(call CORE_ARCHIVES,$(NATIVE_TARGET))
 	@mkdir -p "$(BUILD_DIR)/test"
 	@$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Isrc $(DEP_INCLUDES) \
-		-o "$@" src/test.c -L"$(BIN_DIR)/$(NATIVE_TARGET)" \
-		-lkaiman -lhttp -lnetl -ltls
+		-o "$@" src/test.c "$(NATIVE_STATIC)" \
+		$(call CORE_ARCHIVES,$(NATIVE_TARGET)) $(NATIVE_TEST_LIBS)
 
 test:
 	@if [ -n "$(filter wine,$(MAKECMDGOALS))" ]; then \
@@ -352,8 +351,7 @@ test:
 		if ! command -v "$(WINE_X86_64_CC)" >/dev/null 2>&1; then \
 			echo "Missing Windows cross-compiler" >&2; exit 1; \
 		fi; \
-		for file in libkaiman.dll kaiman.exe libhttp.dll libnetl.dll \
-			libtls.dll libwvw.dll libtray.dll WebView2Loader.dll; do \
+		for file in kaiman.exe libkaiman.a; do \
 			if [ ! -f "$(CURDIR)/$(BIN_DIR)/windows/x86_64/$$file" ]; then \
 				echo "Missing Windows artifact: $$file; run make windows/x86_64 first" >&2; \
 				exit 1; \
@@ -362,33 +360,17 @@ test:
 		mkdir -p "$(BUILD_DIR)/test-wine" || exit 1; \
 		"$(WINE_X86_64_CC)" -std=c11 -O2 -Wall -Wextra -Werror -Isrc \
 			$(DEP_INCLUDES) -o "$(BUILD_DIR)/test-wine/kaiman-test.exe" src/test.c \
-			-L"$(BIN_DIR)/windows/x86_64" \
-			-L"$(BUILD_DIR)/deps/windows/x86_64" \
-			-lkaiman -lhttp -lnetl -ltls -lws2_32 || exit 1; \
-		cp "$(BIN_DIR)/windows/x86_64/libkaiman.dll" \
-			"$(BIN_DIR)/windows/x86_64/libhttp.dll" \
-			"$(BIN_DIR)/windows/x86_64/libnetl.dll" \
-			"$(BIN_DIR)/windows/x86_64/libtls.dll" \
-			"$(BIN_DIR)/windows/x86_64/libwvw.dll" \
-			"$(BIN_DIR)/windows/x86_64/libtray.dll" \
-			"$(BIN_DIR)/windows/x86_64/WebView2Loader.dll" \
-			"$(BIN_DIR)/windows/x86_64/kaiman.exe" \
-			"$(BUILD_DIR)/test-wine/" || exit 1; \
-		for dll in \
-			"$$($(WINE_X86_64_CC) -print-file-name=libgcc_s_seh-1.dll)" \
-			"$$($(WINE_X86_64_CC) -print-file-name=libstdc++-6.dll)" \
-			"$$($(WINE_X86_64_CXX) -print-file-name=libwinpthread-1.dll)"; do \
-			if [ -f "$$dll" ]; then \
-				cp "$$dll" "$(BUILD_DIR)/test-wine/" || exit 1; \
-			fi; \
-		done; \
+			"$(BIN_DIR)/windows/x86_64/libkaiman.a" \
+			$(call CORE_ARCHIVES,windows/x86_64) \
+			-lws2_32 -lcrypt32 -lbcrypt -ladvapi32 -lm || exit 1; \
+		cp "$(BIN_DIR)/windows/x86_64/kaiman.exe" "$(BUILD_DIR)/test-wine/" || exit 1; \
 		(cd "$(BUILD_DIR)/test-wine" && \
 			EGL_LOG_LEVEL=fatal WINEDEBUG=-all "$(WINE)" kaiman-test.exe config.ini); \
 	elif [ -n "$(filter valgrind,$(MAKECMDGOALS))" ]; then \
 		if ! command -v "$(VALGRIND)" >/dev/null 2>&1; then \
 			echo "Missing Valgrind runtime: $(VALGRIND)" >&2; exit 1; \
 		fi; \
-		if [ ! -f "$(CURDIR)/$(NATIVE_SHARED)" ] || \
+		if [ ! -f "$(CURDIR)/$(NATIVE_STATIC)" ] || \
 			[ ! -f "$(CURDIR)/$(BIN_DIR)/$(NATIVE_TARGET)/kaiman$(TARGET_CLI_EXT)" ]; then \
 			echo "Missing native library or CLI: run make first" >&2; \
 			exit 1; \
@@ -397,13 +379,11 @@ test:
 		cp "$(BIN_DIR)/$(NATIVE_TARGET)/kaiman$(TARGET_CLI_EXT)" \
 			"$(BUILD_DIR)/test/" || exit 1; \
 		(cd "$(BUILD_DIR)/test" && \
-			LD_LIBRARY_PATH="$(CURDIR)/$(BIN_DIR)/$(NATIVE_TARGET):$$LD_LIBRARY_PATH" \
-			DYLD_LIBRARY_PATH="$(CURDIR)/$(BIN_DIR)/$(NATIVE_TARGET):$$DYLD_LIBRARY_PATH" \
 			$(VALGRIND) $(VALGRIND_FLAGS) --log-file=valgrind.log ./kaiman-test config.ini; \
 			status=$$?; \
 			if [ "$$status" -ne 0 ]; then cat valgrind.log >&2; exit "$$status"; fi); \
 	else \
-		if [ ! -f "$(CURDIR)/$(NATIVE_SHARED)" ] || \
+		if [ ! -f "$(CURDIR)/$(NATIVE_STATIC)" ] || \
 			[ ! -f "$(CURDIR)/$(BIN_DIR)/$(NATIVE_TARGET)/kaiman$(TARGET_CLI_EXT)" ]; then \
 			echo "Missing native library or CLI: run make first" >&2; \
 			exit 1; \
@@ -412,8 +392,6 @@ test:
 		cp "$(BIN_DIR)/$(NATIVE_TARGET)/kaiman$(TARGET_CLI_EXT)" \
 			"$(BUILD_DIR)/test/" || exit 1; \
 		(cd "$(BUILD_DIR)/test" && \
-			LD_LIBRARY_PATH="$(CURDIR)/$(BIN_DIR)/$(NATIVE_TARGET):$$LD_LIBRARY_PATH" \
-			DYLD_LIBRARY_PATH="$(CURDIR)/$(BIN_DIR)/$(NATIVE_TARGET):$$DYLD_LIBRARY_PATH" \
 			./kaiman-test config.ini || exit 1); \
 	fi
 

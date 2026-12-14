@@ -9,8 +9,9 @@ gateway.
 
 ## Quick start
 
-Run the installer included in the Linux or Windows desktop distribution.
-Open kaiman, add your AI services and start the gateway.
+Run `kaiman gui` to configure your AI services and start the gateway. On Linux
+or Windows desktop builds, use `kaiman install` to add a menu entry, and
+`kaiman uninstall` to remove it.
 
 ## Documentation
 

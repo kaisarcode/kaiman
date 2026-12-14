@@ -41,13 +41,18 @@ mismatched repositories and existing directories without Git metadata.
 To change a dependency version, edit its `ref` in `manifest.json` and run
 `make` or `make deps`. Dependencies are not upgraded to newer tags
 automatically. The current dependency paths under `lib/kaisarcode` are
-ignored by Git. The shared library and CLI load their runtime dependencies
-from their own directory.
+ignored by Git. The executable links the KCLib archives directly.
 
 ## Output
 
-Each target produces the CLI and embeddable C library under `bin/`.
-Desktop targets also include the GUI assets beside the executable.
+Each target produces the executable and embeddable C archive under `bin/`.
+The separately built shared C library and its dependencies live in the target's
+`sdk/` directory.
+
+On Linux desktop targets, copy only the `kaiman` executable to run either
+`kaiman --help` or `kaiman gui`. The GUI and tray assets are embedded; Kaiman
+opens them from its private state directory while the GUI runs. The Windows
+GUI requires the WebView2 loader shipped with its desktop package.
 WASM is unavailable because libnetl.c does not support it.
 
 ## Distribution
@@ -65,9 +70,10 @@ The default target is the native platform. Specify one or more targets to
 package selected builds, or use `all` to package every already built target.
 Missing builds are skipped with `all`. Explicit targets must already be built.
 
-Each archive contains a top-level `kaiman/` directory with the contents of
-the corresponding target directory in `bin/`, including the executable,
-libraries and desktop assets when present.
+Each archive contains a top-level `kaiman/` directory with the executable,
+or the `kaiman.app` bundle on iOS and iOS Simulator. Installation and removal are subcommands of the same executable. The Windows
+desktop package also contains the WebView2 loader.
+The standalone C libraries and KCLib archives are not shipped in these packages.
 For example, `make dist linux/x86_64` creates
 `dist/kaiman-linux-x86_64.zip`.
 

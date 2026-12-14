@@ -9,6 +9,7 @@
 
 #include "gui.h"
 
+#include "assets.h"
 #include "json.h"
 #include "libkaiman.h"
 #include "libtray.h"
@@ -1295,94 +1296,6 @@ static int bridge_callback(kc_wvw_t *wvw, const char *method,
 }
 
 /**
- * Report whether one byte is safe without percent encoding in a file URL.
- * @param value Byte value.
- * @return 1 when safe, 0 otherwise.
- */
-static int url_byte_safe(unsigned char value) {
-    if (value >= 'a' && value <= 'z') return 1;
-    if (value >= 'A' && value <= 'Z') return 1;
-    if (value >= '0' && value <= '9') return 1;
-    if (value == '/' || value == ':' || value == '.' || value == '_') {
-        return 1;
-    }
-    if (value == '-' || value == '~') return 1;
-    return 0;
-}
-
-/**
- * Append one absolute path as a trusted file URL.
- * @param buffer Open buffer.
- * @param path Absolute path to the local asset.
- * @return KC_KAIMAN_OK or an error status.
- */
-static int append_file_url(kc_buffer_t *buffer, const char *path) {
-    const unsigned char *cursor;
-    int result;
-
-#ifdef _WIN32
-    result = kc_buffer_text(buffer, "file:///");
-#else
-    result = kc_buffer_text(buffer, "file://");
-#endif
-    if (result != KC_KAIMAN_OK) return result;
-    for (cursor = (const unsigned char *)path; *cursor != '\0'; cursor++) {
-        unsigned char value = *cursor;
-
-        if (value == '\\') value = '/';
-        if (url_byte_safe(value)) {
-            result = kc_buffer_append(buffer, &value, 1U);
-        } else {
-            result = kc_buffer_format(buffer, "%%%02X", (unsigned int)value);
-        }
-        if (result != KC_KAIMAN_OK) return result;
-    }
-    return KC_KAIMAN_OK;
-}
-
-/**
- * Resolve a bundled GUI asset relative to the executable.
- * @param name Asset filename.
- * @return Owned path, or NULL on failure.
- */
-static char *gui_asset_path(const char *name) {
-    kc_buffer_t *asset = NULL;
-    char *executable = NULL;
-    char *result = NULL;
-    char *separator;
-    int status;
-
-    executable = kc_util_executable_path();
-    if (executable == NULL) return NULL;
-    status = kc_buffer_open(&asset);
-    if (status != KC_KAIMAN_OK) goto done;
-    separator = strrchr(executable, '/');
-#ifdef _WIN32
-    {
-        char *windows_separator = strrchr(executable, '\\');
-
-        if (windows_separator != NULL &&
-            (separator == NULL || windows_separator > separator)) {
-            separator = windows_separator;
-        }
-    }
-#endif
-    if (separator != NULL) {
-        status = kc_buffer_format(asset, "%.*s%cgui/%s",
-            (int)(separator - executable), executable, *separator, name);
-    } else {
-        status = kc_buffer_format(asset, "gui/%s", name);
-    }
-    if (status != KC_KAIMAN_OK) goto done;
-    result = kc_util_strdup(kc_buffer_value(asset));
-
-done:
-    kc_buffer_close(asset);
-    kc_kaiman_free(executable);
-    return result;
-}
-
-/**
  * Resolve one private GUI state file path.
  * @param name State filename.
  * @return Owned path, or NULL on failure.
@@ -1482,25 +1395,6 @@ static void gui_release(void) {
 }
 
 /**
- * Resolve the file URL of the bundled GUI entry document.
- * @return Owned URL, or NULL on failure.
- */
-static char *gui_index_url(void) {
-    kc_buffer_t *url = NULL;
-    char *path = gui_asset_path("index.html");
-    char *result = NULL;
-
-    if (path == NULL) return NULL;
-    if (kc_buffer_open(&url) == KC_KAIMAN_OK &&
-        append_file_url(url, path) == KC_KAIMAN_OK) {
-        result = kc_util_strdup(kc_buffer_value(url));
-    }
-    kc_buffer_close(url);
-    kc_kaiman_free(path);
-    return result;
-}
-
-/**
  * Request that the active GUI stop after the current callback.
  * @param signum Signal number, unused.
  * @return void
@@ -1532,6 +1426,7 @@ int kc_kaiman_gui_run(void) {
     kc_tray_item_t *open_item = NULL;
     kc_tray_item_t *separator = NULL;
     kc_tray_item_t *quit_item = NULL;
+    char *assets = NULL;
     char *url = NULL;
     char *icon = NULL;
     char *tray_started = NULL;
@@ -1562,15 +1457,20 @@ int kc_kaiman_gui_run(void) {
     atomic_init(&state.update.release.received, 0U);
     (void)gui_update_start(&state.update, 0);
 #endif
-    url = gui_index_url();
+    assets = kc_assets_open();
+    if (assets == NULL) {
+        fprintf(stderr, "kaiman: unable to prepare embedded GUI assets\n");
+        goto done;
+    }
+    url = kc_assets_url(assets, "index.html");
 #ifdef _WIN32
-    icon = gui_asset_path("tray-started.ico");
-    tray_started = gui_asset_path("tray-started.ico");
-    tray_stopped = gui_asset_path("tray-stopped.ico");
+    icon = kc_assets_path(assets, "tray-started.ico");
+    tray_started = kc_assets_path(assets, "tray-started.ico");
+    tray_stopped = kc_assets_path(assets, "tray-stopped.ico");
 #else
-    icon = gui_asset_path("tray-started.png");
-    tray_started = gui_asset_path("tray-started.png");
-    tray_stopped = gui_asset_path("tray-stopped.png");
+    icon = kc_assets_path(assets, "tray-started.png");
+    tray_started = kc_assets_path(assets, "tray-started.png");
+    tray_stopped = kc_assets_path(assets, "tray-stopped.png");
 #endif
     if (url == NULL || icon == NULL || tray_started == NULL ||
         tray_stopped == NULL) {
@@ -1676,6 +1576,7 @@ done:
     kc_gui_active = NULL;
     kc_tray_close(state.tray);
     kc_wvw_close(wvw);
+    kc_assets_close(assets);
     health_clear(&state);
 #ifdef KC_KAIMAN_UPDATE
     gui_update_join(&state.update);

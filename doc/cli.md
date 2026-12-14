@@ -105,20 +105,16 @@ send inference requests or modify credentials.
 
 ## Desktop installation
 
-Run `installer` on Linux or `installer.exe` on Windows from the
-desktop build.
-The installer copies the application executable, shared runtime libraries and
-GUI assets to the selected directory. The default is
+Run `kaiman install` from a Linux or Windows desktop build to register the
+application in the desktop menu. The default installation directory is
 `~/.local/opt/kaisarcode/kaiman` on Linux and
-`%LOCALAPPDATA%\\kaisarcode\\kaiman` on Windows. On Linux, the menu category selector uses standard XDG identifiers and defaults
-to Programming (`Development`). On Windows, the Start Menu folder is editable
-and defaults to Development. The menu entry launches `kaiman gui`.
-Existing application configuration and credentials are left unchanged.
-The installer copies the uninstaller and its menu library into the installed
-runtime. Menu registration is supported on Linux and Windows by libmenu.
+`%LOCALAPPDATA%\kaisarcode\kaiman` on Windows. On Linux, the category defaults
+to Programming (`Development`). On Windows, the editable Start Menu folder
+defaults to Development. The entry launches `kaiman gui`, and existing
+configuration and credentials are left unchanged.
 The installed directory is recorded in `install.path` under the private state
 directory (`$XDG_STATE_HOME/kaiman` or `$HOME/.local/state/kaiman`).
-Only one installation per user is allowed. A newer installer offers an
+Only one installation per user is allowed. Running a newer binary offers an
 Update action for the registered directory, without requiring uninstallation.
 
 ## Software updates
@@ -141,13 +137,12 @@ the backup remains in the private state directory.
 
 ## Desktop uninstallation
 
-Run `uninstaller` or `uninstaller.exe` from the installed directory or a
-desktop build. The registered installation path is read from `install.path`.
+Run `kaiman uninstall` from the installed directory or a desktop build. The registered installation path is read from `install.path`.
 Uninstallation is unavailable when no installation is registered.
 The uninstaller stops the GUI and gateway, removes the menu entry, and
 removes the installed runtime files. The directory is removed if empty.
 Configuration, credentials and local session references are retained by
 default and can be removed using the optional checkbox. Provider-side
 sessions and external agent credentials are left unchanged. On Windows,
-runtime cleanup is deferred until the uninstaller exits. The installation
+runtime cleanup is deferred until the process exits. The installation
 record is removed after runtime cleanup.

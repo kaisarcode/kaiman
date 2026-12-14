@@ -11,6 +11,8 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 
+#include "assets.h"
+#include "install.h"
 #include "libkaiman.h"
 #include "libmenu.h"
 #include "libwvw.h"
@@ -40,21 +42,21 @@
 
 #ifdef _WIN32
 #define INSTALL_EXE "kaiman.exe"
-#define UNINSTALL_EXE "uninstaller.exe"
 #define INSTALL_EXT ".dll"
-#define INSTALL_ICON "gui/tray-started.ico"
+#define INSTALL_ICON_ASSET "tray-started.ico"
 #else
 #define INSTALL_EXE "kaiman"
-#define UNINSTALL_EXE "uninstaller"
 #define INSTALL_EXT ".so"
-#define INSTALL_ICON "gui/tray-started.png"
+#define INSTALL_ICON_ASSET "tray-started.png"
 #endif
 
+#define INSTALL_ICON "gui/" INSTALL_ICON_ASSET
 #define INSTALL_WIDTH 460
 #define INSTALL_HEIGHT 440
 
 typedef struct {
     char *source;
+    char *assets;
     char *directory;
     char *registry;
     char *response;
@@ -69,16 +71,25 @@ typedef struct {
 } kc_install_t;
 
 static const char *const install_files[] = {
-    INSTALL_EXE, "libkaiman" INSTALL_EXT, "libhttp" INSTALL_EXT,
-    "libnetl" INSTALL_EXT, "libtls" INSTALL_EXT, "libwvw" INSTALL_EXT,
-    "libtray" INSTALL_EXT, "gui/index.html", "gui/app.js", "gui/styles.css",
-    "gui/logo-46.png", "gui/logo-92.png", "gui/logo-128.png", "gui/logo.ico",
-    "gui/tray-started.png", "gui/tray-stopped.png", "gui/tray-started.ico",
-    "gui/tray-stopped.ico", UNINSTALL_EXE, "libmenu" INSTALL_EXT,
-    "gui/install.html", "gui/install.js", "gui/install.css"
+    INSTALL_EXE
 #ifdef _WIN32
     , "WebView2Loader.dll"
 #endif
+};
+
+static const char *const legacy_libraries[] = {
+    "libkaiman" INSTALL_EXT, "libhttp" INSTALL_EXT, "libnetl" INSTALL_EXT,
+    "libtls" INSTALL_EXT, "libwvw" INSTALL_EXT, "libtray" INSTALL_EXT,
+    "libmenu" INSTALL_EXT,
+#ifdef _WIN32
+    "uninstaller.exe",
+#else
+    "uninstaller",
+#endif
+    "gui/index.html", "gui/app.js", "gui/styles.css", "gui/install.html",
+    "gui/install.js", "gui/install.css", "gui/logo-46.png", "gui/logo-92.png",
+    "gui/logo-128.png", "gui/logo.ico", "gui/tray-stopped.png",
+    "gui/tray-stopped.ico"
 };
 
 /**
@@ -243,14 +254,13 @@ static int install_registry_read(const char *registry, char **out) {
 
 /**
  * Copy one runtime file without truncating the source.
- * @param source Source directory.
+ * @param from Source file path.
  * @param directory Destination directory.
  * @param name Relative runtime filename.
  * @return 1 on success, otherwise 0.
  */
-static int install_copy(const char *source, const char *directory,
+static int install_copy_file(const char *from, const char *directory,
     const char *name) {
-    char *from = install_join(source, name);
     char *to = install_join(directory, name);
     struct stat src;
     int result = 0;
@@ -306,8 +316,23 @@ static int install_copy(const char *source, const char *directory,
 #endif
 
 done:
-    free(from);
     free(to);
+    return result;
+}
+
+/**
+ * Copy a named runtime file between directories.
+ * @param source Source directory.
+ * @param directory Destination directory.
+ * @param name Relative runtime filename.
+ * @return 1 on success, otherwise 0.
+ */
+static int install_copy(const char *source, const char *directory,
+    const char *name) {
+    char *from = install_join(source, name);
+    int result = install_copy_file(from, directory, name);
+
+    free(from);
     return result;
 }
 
@@ -430,9 +455,18 @@ static const char *install_copy_runtime(kc_install_t *state, const char *directo
     free(assets);
     for (index = 0U; index < sizeof(install_files) / sizeof(install_files[0]);
         index++) {
-        if (!install_copy(state->source, directory, install_files[index])) {
-            return install_files[index];
+        const char *name = install_files[index];
+        int copied;
+
+        if (strcmp(name, INSTALL_EXE) == 0) {
+            char *running = kc_util_executable_path();
+
+            copied = install_copy_file(running, directory, name);
+            free(running);
+        } else {
+            copied = install_copy(state->source, directory, name);
         }
+        if (!copied) return name;
     }
 #ifdef _WIN32
     {
@@ -451,6 +485,13 @@ static const char *install_copy_runtime(kc_install_t *state, const char *directo
         }
     }
 #endif
+    {
+        char *asset = kc_assets_path(state->assets, INSTALL_ICON_ASSET);
+        int copied = install_copy_file(asset, directory, INSTALL_ICON);
+
+        free(asset);
+        if (!copied) return "Unable to copy the application menu icon.";
+    }
     executable = install_join(directory, INSTALL_EXE);
     icon = install_join(directory, INSTALL_ICON);
     command = executable != NULL ? install_command(executable) : NULL;
@@ -871,6 +912,13 @@ static int uninstall_windows(const char *directory, const char *registry) {
         index < sizeof(install_files) / sizeof(install_files[0]); index++) {
         status = uninstall_delete_command(command, install_files[index]);
     }
+    if (status == KC_KAIMAN_OK) {
+        status = uninstall_delete_command(command, INSTALL_ICON);
+    }
+    for (index = 0U; status == KC_KAIMAN_OK &&
+        index < sizeof(legacy_libraries) / sizeof(legacy_libraries[0]); index++) {
+        status = uninstall_delete_command(command, legacy_libraries[index]);
+    }
     for (index = 0U; status == KC_KAIMAN_OK &&
         index < sizeof(optional) / sizeof(optional[0]); index++) {
         status = uninstall_delete_command(command, optional[index]);
@@ -921,11 +969,13 @@ static int uninstall_runtime(const char *directory, const char *registry) {
 
     for (index = 0U; index < sizeof(install_files) / sizeof(install_files[0]);
         index++) {
-        if (strcmp(install_files[index], UNINSTALL_EXE) == 0) continue;
         if (!uninstall_file(directory, install_files[index])) ok = 0;
     }
-    if (!ok) return 0;
-    if (!uninstall_file(directory, UNINSTALL_EXE) ||
+    for (index = 0U; index < sizeof(legacy_libraries) /
+        sizeof(legacy_libraries[0]); index++) {
+        if (!uninstall_file(directory, legacy_libraries[index])) ok = 0;
+    }
+    if (!ok || !uninstall_file(directory, INSTALL_ICON) ||
         !uninstall_file(directory, "kaiman.install")) return 0;
     assets = install_join(directory, "gui");
     if (assets != NULL) uninstall_empty(assets);
@@ -1087,41 +1137,6 @@ static int install_bridge(kc_wvw_t *wvw, const char *method,
 }
 
 /**
- * Encode a local HTML asset as a file URL.
- * @param source Installer directory.
- * @return Owned URL, or NULL on failure.
- */
-static char *install_url(const char *source) {
-    char *path = install_join(source, "gui/install.html");
-    kc_buffer_t *buffer = NULL;
-    const unsigned char *cursor;
-    char *url = NULL;
-    int status;
-
-    if (path == NULL) return NULL;
-    status = kc_buffer_open(&buffer);
-#ifdef _WIN32
-    if (status == KC_KAIMAN_OK) status = kc_buffer_text(buffer, "file:///");
-#else
-    if (status == KC_KAIMAN_OK) status = kc_buffer_text(buffer, "file://");
-#endif
-    for (cursor = (const unsigned char *)path;
-        status == KC_KAIMAN_OK && *cursor; cursor++) {
-        unsigned char byte = *cursor == '\\' ? '/' : *cursor;
-
-        if (isalnum(byte) || strchr("/:-._~", byte) != NULL) {
-            status = kc_buffer_append(buffer, &byte, 1U);
-        } else {
-            status = kc_buffer_format(buffer, "%%%02X", (unsigned int)byte);
-        }
-    }
-    if (status == KC_KAIMAN_OK) url = kc_util_strdup(kc_buffer_value(buffer));
-    free(path);
-    kc_buffer_close(buffer);
-    return url;
-}
-
-/**
  * Query the version of the installed executable before changing its runtime.
  * @param executable Absolute installed executable path.
  * @return Owned version string, or NULL on failure.
@@ -1177,12 +1192,11 @@ static int install_replace(kc_install_t *state, const char *backup) {
 #endif
     ];
     unsigned char present[sizeof(names) / sizeof(names[0])] = {0};
-    char *assets = install_join(backup, "gui");
     size_t count = required;
     size_t index;
     int result = 0;
 
-    if (assets == NULL || !install_parents(assets)) goto done;
+    if (!install_parents(backup)) goto done;
     for (index = 0U; index < required; index++) {
         names[index] = install_files[index];
     }
@@ -1222,7 +1236,6 @@ static int install_replace(kc_install_t *state, const char *backup) {
     }
 
 done:
-    free(assets);
     return result;
 }
 
@@ -1309,6 +1322,14 @@ static int install_update(kc_install_t *state, int staged) {
         message = "Update rollback failed. The backup has been retained.";
         goto done;
     }
+    if (changed != 0) {
+        size_t index;
+
+        for (index = 0U; index < sizeof(legacy_libraries) /
+            sizeof(legacy_libraries[0]); index++) {
+            (void)uninstall_file(state->directory, legacy_libraries[index]);
+        }
+    }
     message = changed ? "Update complete." :
         "Update failed. The previous installation was preserved.";
     result = changed ? 0 : 1;
@@ -1343,11 +1364,11 @@ done:
 
 /**
  * Open the installer or apply a staged software update.
- * @param argc Argument count.
- * @param argv Argument values.
+ * @param uninstall Open the removal dialog.
+ * @param staged Apply a verified staged update without the dialog.
  * @return 0 after success or cancellation, otherwise 1.
  */
-int main(int argc, char **argv) {
+int kc_kaiman_install_run(int uninstall, int staged) {
     static const char *const methods[] = {"mode", "platform", "directory",
         "browse", "blocked", "install", "uninstall", "update", "close",
         "ready", "installedVersion", "version"};
@@ -1368,12 +1389,10 @@ int main(int argc, char **argv) {
     const char *native_error;
 
     state.source = install_source();
-#ifdef KC_UNINSTALLER
-    state.uninstall = 1;
-#endif
+    state.uninstall = uninstall;
     state.registry = install_registry_path();
     if (state.source == NULL || state.registry == NULL) goto done;
-    if (!state.uninstall && argc == 2 && strcmp(argv[1], "--update") == 0) {
+    if (staged) {
         if (!kc_update_staged()) {
             install_update_error("The update installer must run from its staging directory.");
         } else if (install_registry_read(state.registry, &state.directory) == 1 &&
@@ -1419,28 +1438,11 @@ int main(int argc, char **argv) {
         }
     }
     if (state.directory == NULL) goto done;
-    url = install_url(state.source);
-    icon = install_join(state.source, INSTALL_ICON);
+    state.assets = kc_assets_open();
+    if (state.assets == NULL) goto done;
+    url = kc_assets_url(state.assets, "install.html");
+    icon = kc_assets_path(state.assets, INSTALL_ICON_ASSET);
     if (url == NULL || icon == NULL) goto done;
-    {
-        static const char *const assets[] = {"gui/install.html",
-            "gui/install.js", "gui/install.css", "gui/styles.css",
-            "gui/logo-128.png", INSTALL_ICON};
-        size_t index;
-
-        for (index = 0U; index < sizeof(assets) / sizeof(assets[0]); index++) {
-            char *path = install_join(state.source, assets[index]);
-            struct stat info;
-            int exists = path != NULL && stat(path, &info) == 0 &&
-                S_ISREG(info.st_mode);
-
-            free(path);
-            if (!exists) {
-                detail = assets[index];
-                goto done;
-            }
-        }
-    }
     options.url = url;
     options.title = state.uninstall ? "kaiman uninstaller" :
         state.update ? "kaiman update" : "kaiman installer";
@@ -1494,6 +1496,7 @@ done:
             native_error != NULL ? native_error : "");
     }
     kc_wvw_close(wvw);
+    kc_assets_close(state.assets);
     if (atomic_load(&state.apply_update)) {
         result = install_update(&state, 0);
     }

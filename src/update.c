@@ -39,11 +39,9 @@
 #define UPDATE_MAX_SIZE (512U * 1024U * 1024U)
 #ifdef _WIN32
 #define UPDATE_EXE "kaiman.exe"
-#define UPDATE_INSTALLER "installer.exe"
 #define UPDATE_ASSET "kaiman-windows-x86_64.zip"
 #else
 #define UPDATE_EXE "kaiman"
-#define UPDATE_INSTALLER "installer"
 #define UPDATE_ASSET "kaiman-linux-x86_64.zip"
 #endif
 
@@ -167,7 +165,7 @@ static int update_same(const char *left, const char *right) {
  */
 int kc_update_staged(void) {
     char *stage = kc_update_directory();
-    char *expected = kc_update_path(stage, "kaiman/" UPDATE_INSTALLER);
+    char *expected = kc_update_path(stage, "kaiman/" UPDATE_EXE);
     char *current = kc_util_executable_path();
     int result = expected != NULL && current != NULL &&
         update_same(expected, current);
@@ -624,9 +622,7 @@ static int update_extract(const char *archive, const char *stage) {
         } else {
             result = update_extract_file(file, path, size);
 #ifndef _WIN32
-            if (result && (strcmp(name, "kaiman/kaiman") == 0 ||
-                strcmp(name, "kaiman/installer") == 0 ||
-                strcmp(name, "kaiman/uninstaller") == 0)) {
+            if (result && strcmp(name, "kaiman/" UPDATE_EXE) == 0) {
                 result = chmod(path, 0755) == 0;
             }
 #endif
@@ -796,7 +792,7 @@ int kc_update_download(kc_update_t *update) {
     if (stage == NULL || !update_mkdir(stage)) goto done;
     owned = 1;
     archive = kc_update_path(stage, "release.zip");
-    installer = kc_update_path(stage, "kaiman/" UPDATE_INSTALLER);
+    installer = kc_update_path(stage, "kaiman/" UPDATE_EXE);
     expected = kc_update_path(stage, "version");
     if (archive == NULL || installer == NULL || expected == NULL) goto done;
     update->error = "Unable to download the release.";
@@ -812,7 +808,7 @@ int kc_update_download(kc_update_t *update) {
     if (!update_extract(archive, stage)) goto done;
     update->error = "Unable to launch the update installer.";
     if (!kc_util_write_private(expected, update->version,
-        strlen(update->version)) || !update_launch(installer, "--update",
+        strlen(update->version)) || !update_launch(installer, "--internal-apply-update",
             &update->installer_pid)) {
         goto done;
     }
